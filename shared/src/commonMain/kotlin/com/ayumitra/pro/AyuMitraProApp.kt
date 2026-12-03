@@ -360,11 +360,11 @@ fun AyuMitraProApp(
                 r.consultationFee.toString(), r.totalBill.toString(), r.paymentStatus, r.followUpDays
             ).joinToString("|")
         }
-        return "AYUPRO_V11##$header##$recs"
+        return "AYUPRO_V12##$header##$recs"
     }
 
     fun restoreFromVault(raw: String): Boolean {
-        if (!raw.startsWith("AYUPRO_V11##") && !raw.startsWith("AYUPRO_V10##")) return false
+        if (!raw.startsWith("AYUPRO_V12##") && !raw.startsWith("AYUPRO_V11##")) return false
         return try {
             val parts = raw.split("##")
             val h = parts[1].split("||")
@@ -2376,7 +2376,7 @@ fun OwnerMasterScreen(
             LanguageSwitcherBar(lang = lang, onSelect = onLangChange)
             Spacer(modifier = Modifier.height(12.dp))
             Text("AyuMitra Pro - Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("Secret Code 976350 Verified • Zero-Lag Engine V11", fontSize = 12.sp)
+            Text("Secret Code 976350 Verified • Zero-Lag Engine V12", fontSize = 12.sp)
             Spacer(modifier = Modifier.height(12.dp))
 
             Card(
