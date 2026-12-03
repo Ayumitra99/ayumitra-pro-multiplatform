@@ -46,6 +46,21 @@ data class ProQueueToken(
     val status: String
 )
 
+data class ProHospitalBed(
+    val bedId: String,
+    val wardType: String,
+    val dailyCharge: Int,
+    val patientName: String,
+    val isOccupied: Boolean
+)
+
+data class ProPharmacyStock(
+    val drugName: String,
+    val batchNo: String,
+    val stockQty: Int,
+    val mrp: Int
+)
+
 data class ProPatientRecord(
     val id: String,
     val date: String,
@@ -241,6 +256,25 @@ fun AyuMitraProApp(
             ProQueueToken(2, "Sneha Kulkarni", "9823002200", "28y / F", "Follow-up", "Waiting")
         )
     }
+
+    val hospitalBeds = remember {
+        mutableStateListOf(
+            ProHospitalBed("GEN-01", "General Ward", 1200, "Suresh Patil", true),
+            ProHospitalBed("GEN-02", "General Ward", 1200, "", false),
+            ProHospitalBed("DLX-01", "Deluxe Room", 2800, "", false),
+            ProHospitalBed("ICU-01", "ICU / Critical Care", 5500, "Anand Joshi", true)
+        )
+    }
+
+    val pharmacyStock = remember {
+        mutableStateListOf(
+            ProPharmacyStock("Tab. Paracetamol 650mg", "B-204", 140, 32),
+            ProPharmacyStock("Tab. Amoxicillin 500mg + Clavulanic Acid", "B-118", 8, 185),
+            ProPharmacyStock("Avipattikar Churna (100g)", "AY-09", 24, 110),
+            ProPharmacyStock("Arsenicum Album 200C", "HM-44", 6, 95)
+        )
+    }
+
     val patientRecords = remember { mutableStateListOf<ProPatientRecord>() }
 
     fun serializeFullVault(): String {
@@ -249,11 +283,11 @@ fun AyuMitraProApp(
             val medsStr = r.medicines.joinToString("~") { m -> "${m.name}^${m.dose}^${m.timing}^${m.duration}^${m.instruction}" }
             listOf(r.id, r.date, r.patientName, r.mobile, r.ageSex, r.bp, r.sugar, r.weight, r.allergies, r.specialtyNote, r.diagnosis, r.advisedTests, r.labReportsNote, r.pathyaDiet, medsStr, r.consultationFee.toString(), r.totalBill.toString(), r.paymentStatus, r.followUpDays).joinToString("|")
         }
-        return "AYUPRO_V4##$header##$recs"
+        return "AYUPRO_V5##$header##$recs"
     }
 
     fun restoreFromVault(raw: String): Boolean {
-        if (!raw.startsWith("AYUPRO_V4##") && !raw.startsWith("AYUPRO_V3##")) return false
+        if (!raw.startsWith("AYUPRO_V5##") && !raw.startsWith("AYUPRO_V4##") && !raw.startsWith("AYUPRO_V3##")) return false
         return try {
             val parts = raw.split("##")
             val h = parts[1].split("||")
@@ -329,6 +363,7 @@ fun AyuMitraProApp(
                         docName = docName,
                         defaultFee = defaultConsultFee.toIntOrNull() ?: 400,
                         opdQueue = opdQueue,
+                        hospitalBeds = hospitalBeds,
                         patientRecords = patientRecords,
                         onUpdateRecordStatus = { idx, newStatus ->
                             val old = patientRecords[idx]
@@ -373,6 +408,8 @@ fun AyuMitraProApp(
                         procedureCatalog = procedureCatalog,
                         templates = templates,
                         opdQueue = opdQueue,
+                        hospitalBeds = hospitalBeds,
+                        pharmacyStock = pharmacyStock,
                         patientRecords = patientRecords,
                         onRecordSaved = { syncSave() },
                         onRestoreBackupString = { raw ->
@@ -411,6 +448,8 @@ fun AyuMitraProApp(
                         docCount = if (docRegistered) 1 else 0,
                         hospitalCount = hospitals.size,
                         labCount = pathologyLabs.size,
+                        occupiedBeds = hospitalBeds.count { it.isOccupied },
+                        totalBeds = hospitalBeds.size,
                         rxCount = patientRecords.size,
                         totalRevenue = patientRecords.sumOf { it.totalBill },
                         onOpenDoctor = { activePortal = "DOCTOR" },
@@ -449,9 +488,9 @@ fun AyuMitraProApp(
                         Text(
                             t(
                                 lang,
-                                "सर्व पॅथी डॉक्टर्स (Allopathy, Ayurveda, Dental, Homeo) • हॉस्पिटल्स • पॅथॉलॉजी लॅब्स",
-                                "सभी पैथी डॉक्टर्स (Allopathy, Ayurveda, Dental, Homeo) • हॉस्पिटल • पैथोलॉजी लैब",
-                                "Global Clinical OS • Hospitals • Pathology Labs • Healthy Lifestyle"
+                                "सर्व पॅथी डॉक्टर्स • IPD हॉस्पिटल्स • पॅथॉलॉजी लॅब्स • क्लिनिक फार्मसी",
+                                "सभी पैथी डॉक्टर्स • IPD हॉस्पिटल • पैथोलॉजी लैब • क्लिनिक फार्मेसी",
+                                "Global Clinical & Hospital OS • IPD Wards • Labs • Pharmacy"
                             ),
                             fontSize = 12.sp,
                             color = Color.DarkGray
@@ -491,7 +530,7 @@ fun AyuMitraProApp(
                                     Column(modifier = Modifier.padding(18.dp)) {
                                         Text("Doctor Pro Workspace (All Specialties)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                                         Text(
-                                            if (isFreeLaunchMode) "🎉 100% Free Launch Offer • Unlimited Rx & Letterhead"
+                                            if (isFreeLaunchMode) "🎉 100% Free Launch Offer • Unlimited Rx, IPD & Pharmacy"
                                             else "7-Day Free Trial • ₹499/Month",
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.primary,
@@ -539,8 +578,8 @@ fun AyuMitraProApp(
                             2 -> {
                                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                                     Column(modifier = Modifier.padding(18.dp)) {
-                                        Text("Clinic Reception Desk Login", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                        Text("OPD Token Queue & Billing Counter (Default PIN: 1234)", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("Clinic & Hospital Reception Desk", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text("OPD Queue, IPD Bed Allotment & Billing (Default PIN: 1234)", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         Spacer(modifier = Modifier.height(10.dp))
                                         OutlinedTextField(
                                             value = recPinInput,
@@ -652,6 +691,7 @@ fun ReceptionDeskScreen(
     docName: String,
     defaultFee: Int,
     opdQueue: MutableList<ProQueueToken>,
+    hospitalBeds: MutableList<ProHospitalBed>,
     patientRecords: MutableList<ProPatientRecord>,
     onUpdateRecordStatus: (Int, String) -> Unit,
     onBack: () -> Unit
@@ -660,6 +700,7 @@ fun ReceptionDeskScreen(
     var pMob by remember { mutableStateOf("") }
     var pAge by remember { mutableStateOf("") }
     var vType by remember { mutableStateOf("New Visit") }
+    var admitPatientInput by remember { mutableStateOf("") }
 
     val totalCollected = patientRecords.filter { it.paymentStatus == "Paid" }.sumOf { it.totalBill }
     val totalPending = patientRecords.filter { it.paymentStatus != "Paid" }.sumOf { it.totalBill }
@@ -668,7 +709,7 @@ fun ReceptionDeskScreen(
         LanguageSwitcherBar(lang = lang, onSelect = onLangChange)
         Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("🛎️ Reception Desk — $clinicName", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            Text("🛎️ Reception & IPD Desk — $clinicName", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("← Exit") }
         }
         Text("Doctor: $docName | Default Fee: ₹$defaultFee", fontSize = 12.sp)
@@ -712,6 +753,37 @@ fun ReceptionDeskScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("+ Generate Token #${opdQueue.size + 1}")
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Text("🛏️ IPD Ward & Bed Allotment (${hospitalBeds.count { !it.isOccupied }} Available):", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.secondary)
+        OutlinedTextField(value = admitPatientInput, onValueChange = { admitPatientInput = it }, label = { Text("Patient Name for Bed Admission") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Spacer(modifier = Modifier.height(6.dp))
+        hospitalBeds.forEachIndexed { idx, bed ->
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                colors = CardDefaults.cardColors(containerColor = if (bed.isOccupied) Color(0xFFFFF3E0) else Color(0xFFE8F5E9))
+            ) {
+                Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${bed.bedId} — ${bed.wardType} (₹${bed.dailyCharge}/day)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(if (bed.isOccupied) "Occupied by: ${bed.patientName}" else "Status: AVAILABLE", fontSize = 12.sp)
+                    }
+                    if (bed.isOccupied) {
+                        OutlinedButton(onClick = { hospitalBeds[idx] = bed.copy(patientName = "", isOccupied = false) }) {
+                            Text("Discharge", fontSize = 11.sp)
+                        }
+                    } else {
+                        Button(onClick = {
+                            val pt = admitPatientInput.ifBlank { "Admitted Patient" }
+                            hospitalBeds[idx] = bed.copy(patientName = pt, isOccupied = true)
+                            admitPatientInput = ""
+                        }) {
+                            Text("Admit", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -910,6 +982,8 @@ fun DoctorProWorkspace(
     procedureCatalog: MutableList<ProProcedureCharge>,
     templates: MutableList<ProRxTemplate>,
     opdQueue: MutableList<ProQueueToken>,
+    hospitalBeds: MutableList<ProHospitalBed>,
+    pharmacyStock: MutableList<ProPharmacyStock>,
     patientRecords: MutableList<ProPatientRecord>,
     onRecordSaved: () -> Unit,
     onRestoreBackupString: (String) -> Boolean,
@@ -1030,16 +1104,17 @@ fun DoctorProWorkspace(
         Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
             Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Patients: ${patientRecords.size}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0D5C46))
-                Text("Paid: ₹$paidRevenue", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1B5E20))
-                Text("Total Billing: ₹$totalRevenue", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1565C0))
+                Text("IPD Beds: ${hospitalBeds.count { it.isOccupied }}/${hospitalBeds.size}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1565C0))
+                Text("Billing: ₹$totalRevenue", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1B5E20))
             }
         }
 
         ScrollableTabRow(selectedTabIndex = workspaceTab, edgePadding = 0.dp) {
             Tab(selected = workspaceTab == 0, onClick = { workspaceTab = 0 }, text = { Text("📄 Rx + Letterhead", fontSize = 12.sp) })
             Tab(selected = workspaceTab == 1, onClick = { workspaceTab = 1 }, text = { Text("🎟️ Queue (${opdQueue.size})", fontSize = 12.sp) })
-            Tab(selected = workspaceTab == 2, onClick = { workspaceTab = 2 }, text = { Text("⚙️ Logo, Sign & Templates", fontSize = 12.sp) })
-            Tab(selected = workspaceTab == 3, onClick = { workspaceTab = 3 }, text = { Text("📊 EMR, Vitals & Backup", fontSize = 12.sp) })
+            Tab(selected = workspaceTab == 2, onClick = { workspaceTab = 2 }, text = { Text("💊 Pharmacy & IPD", fontSize = 12.sp) })
+            Tab(selected = workspaceTab == 3, onClick = { workspaceTab = 3 }, text = { Text("⚙️ Logo & Templates", fontSize = 12.sp) })
+            Tab(selected = workspaceTab == 4, onClick = { workspaceTab = 4 }, text = { Text("📊 EMR & Backup", fontSize = 12.sp) })
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -1373,6 +1448,73 @@ fun DoctorProWorkspace(
             }
 
             2 -> {
+                var newDrugName by remember { mutableStateOf("") }
+                var newDrugQty by remember { mutableStateOf("") }
+                var newDrugMrp by remember { mutableStateOf("") }
+
+                Text("💊 Clinic Pharmacy Stock & Low-Stock Alerts:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(value = newDrugName, onValueChange = { newDrugName = it }, label = { Text("Medicine Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = newDrugQty, onValueChange = { newDrugQty = it.filter { c -> c.isDigit() } }, label = { Text("Qty") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = newDrugMrp, onValueChange = { newDrugMrp = it.filter { c -> c.isDigit() } }, label = { Text("MRP (₹)") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        val q = newDrugQty.toIntOrNull() ?: 0
+                        val m = newDrugMrp.toIntOrNull() ?: 0
+                        if (newDrugName.isNotBlank() && q > 0) {
+                            pharmacyStock.add(0, ProPharmacyStock(newDrugName.trim(), "NEW-26", q, m))
+                            newDrugName = ""; newDrugQty = ""; newDrugMrp = ""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("+ Add Medicine to Pharmacy Stock")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                pharmacyStock.forEachIndexed { idx, item ->
+                    val isLow = item.stockQty <= 10
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (isLow) Color(0xFFFFEBEE) else Color.White)
+                    ) {
+                        Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.drugName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(
+                                    "Stock: ${item.stockQty} units | MRP: ₹${item.mrp} ${if (isLow) "⚠️ LOW STOCK!" else ""}",
+                                    fontSize = 11.sp,
+                                    color = if (isLow) MaterialTheme.colorScheme.error else Color.DarkGray,
+                                    fontWeight = if (isLow) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                            OutlinedButton(onClick = {
+                                pharmacyStock[idx] = item.copy(stockQty = item.stockQty + 20)
+                            }) {
+                                Text("+20 Refill", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("🛏️ IPD Hospital Ward Status:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.secondary)
+                hospitalBeds.forEach { bed ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("${bed.bedId} (${bed.wardType}) — ₹${bed.dailyCharge}/day", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(if (bed.isOccupied) "Patient: ${bed.patientName}" else "Available for Admission", fontSize = 12.sp, color = if (bed.isOccupied) Color(0xFFE65100) else Color(0xFF1B5E20))
+                        }
+                    }
+                }
+            }
+
+            3 -> {
                 var newProcName by remember { mutableStateOf("") }
                 var newProcFee by remember { mutableStateOf("") }
                 var newTplName by remember { mutableStateOf("") }
@@ -1456,7 +1598,7 @@ fun DoctorProWorkspace(
                 }
             }
 
-            3 -> {
+            4 -> {
                 Text("EMR History, Instant Patient Search & Cloud Backup:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -1691,6 +1833,8 @@ fun OwnerMasterScreen(
     docCount: Int,
     hospitalCount: Int,
     labCount: Int,
+    occupiedBeds: Int,
+    totalBeds: Int,
     rxCount: Int,
     totalRevenue: Int,
     onOpenDoctor: () -> Unit,
@@ -1734,7 +1878,7 @@ fun OwnerMasterScreen(
         }
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(onClick = onOpenReception, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            Text("🛎️ Reception Desk (Token Queue & Billing)")
+            Text("🛎️ Reception & IPD Ward Desk")
         }
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(onClick = onOpenPatient, modifier = Modifier.fillMaxWidth().height(48.dp)) {
@@ -1749,6 +1893,7 @@ fun OwnerMasterScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Live Platform Analytics:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text("• Listed Hospitals: $hospitalCount (${if (isFreeLaunchMode) "Free" else "₹1,999/mo"})")
+                Text("• IPD Beds Occupied: $occupiedBeds / $totalBeds")
                 Text("• Listed Pathology Labs: $labCount (${if (isFreeLaunchMode) "Free" else "₹999/mo"})")
                 Text("• Active Doctor Workspaces: $docCount (${if (isFreeLaunchMode) "Free" else "₹499/mo"})")
                 Text("• Saved Patient EMRs: $rxCount (Clinic Billing: ₹$totalRevenue)")
