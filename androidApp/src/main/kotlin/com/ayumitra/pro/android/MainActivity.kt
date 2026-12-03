@@ -18,8 +18,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("ayumitra_pro_vault", Context.MODE_PRIVATE)
+        val savedVault = prefs.getString("vault_data", "") ?: ""
+
         setContent {
             AyuMitraProApp(
+                initialSavedState = savedVault,
+                onSavePersistentState = { newData ->
+                    prefs.edit().putString("vault_data", newData).apply()
+                },
                 onPrintLetterheadHtml = { html ->
                     val webView = WebView(this)
                     printWebView = webView
@@ -68,4 +75,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
