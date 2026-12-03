@@ -1,4 +1,4 @@
-name: Build Android APK & Windows Desktop App
+name: Build Android APK, Play Store AAB, Windows EXE & MacBook DMG
 
 on:
   push:
@@ -17,12 +17,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Generate Release Keystore
+        run: keytool -genkeypair -v -keystore androidApp/ayumitra-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias ayumitra -storepass "AyuMitra@2026" -keypass "AyuMitra@2026" -dname "CN=AyuMitra Pro, OU=Healthcare, O=AyuMitra, L=Nagpur, ST=Maharashtra, C=IN"
       - name: Build Android APK
         run: gradle :androidApp:assembleDebug
+      - name: Build Play Store Signed Bundle (AAB)
+        run: gradle :androidApp:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: AyuMitraPro-Android-APK
           path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AyuMitraPro-PlayStore-Signed-AAB
+          path: androidApp/build/outputs/bundle/release/androidApp-release.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AyuMitraPro-Signing-Keystore-JKS
+          path: androidApp/ayumitra-release.jks
 
   build-windows-desktop:
     runs-on: windows-latest
@@ -41,3 +53,21 @@ jobs:
         with:
           name: AyuMitraPro-Windows-Laptop-EXE
           path: desktopApp/build/compose/binaries/main/exe/*.exe
+
+  build-macbook-desktop:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build Apple MacBook DMG App
+        run: gradle :desktopApp:packageDmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AyuMitraPro-Apple-MacBook-DMG
+          path: desktopApp/build/compose/binaries/main/dmg/*.dmg
