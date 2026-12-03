@@ -56,7 +56,7 @@ data class ProPatientRecord(
     val sugar: String,
     val weight: String,
     val allergies: String,
-    val specialtyNote: String, // Tooth # / Prakriti / Potency
+    val specialtyNote: String,
     val diagnosis: String,
     val labReportsNote: String,
     val pathyaDiet: String,
@@ -107,7 +107,7 @@ fun AyuMitraProApp(
     onExportBackupJson: (String) -> Unit = {}
 ) {
     var lang by remember { mutableStateOf("mr") }
-    var activePortal by remember { mutableStateOf("LOGIN") } // LOGIN, PATIENT, DOCTOR, RECEPTION, HOSPITAL_LAB, OWNER
+    var activePortal by remember { mutableStateOf("LOGIN") }
     var isOwnerMode by remember { mutableStateOf(false) }
     var loginTab by remember { mutableStateOf(0) }
 
@@ -148,10 +148,9 @@ fun AyuMitraProApp(
         )
     }
 
-    // Custom Letterhead, Logo Emblem, Digital Signature & UPI QR
     var docRegistered by remember { mutableStateOf(false) }
     var docName by remember { mutableStateOf("Dr. Vaibhav Halge") }
-    var docSpecialty by remember { mutableStateOf("Allopathy") } // Allopathy, Ayurveda, Dental, Homeopathy
+    var docSpecialty by remember { mutableStateOf("Allopathy") }
     var docQualification by remember { mutableStateOf("MBBS / MD / BAMS / BDS") }
     var docRegNo by remember { mutableStateOf("REG-2026-IND") }
     var clinicName by remember { mutableStateOf("AyuMitra Advanced Multispeciality Clinic") }
@@ -906,6 +905,24 @@ fun DoctorProWorkspace(
     var medDays by remember { mutableStateOf("5 Days") }
     var medNote by remember { mutableStateOf("After Food") }
 
+    val smartMedicineDict = remember {
+        listOf(
+            "Tab. Paracetamol 650mg", "Tab. Amoxicillin 500mg + Clavulanic Acid", "Cap. Pantoprazole 40mg",
+            "Tab. Azithromycin 500mg", "Tab. Cetirizine 10mg", "Tab. Telmisartan 40mg", "Tab. Metformin 500mg",
+            "Tab. Aceclofenac 100mg + Paracetamol", "Tab. Metronidazole 400mg", "Chlorhexidine Mouthwash",
+            "Avipattikar Churna", "Sutshekhar Ras", "Triphala Churna", "Ashwagandha Churna",
+            "Chandraprabha Vati", "Arogyavardhini Vati", "Punarnavadi Mandoor", "Sitopaladi Churna",
+            "Arsenicum Album 200C", "Allium Cepa 30C", "Nux Vomica 30C", "Belladonna 30C", "Rhus Tox 200C"
+        )
+    }
+    val smartDiagnosisDict = remember {
+        listOf(
+            "Acute Viral Upper Respiratory Tract Infection", "Essential Hypertension (Stage 1)",
+            "Type 2 Diabetes Mellitus", "Acute Gastritis / GERD", "Urdhwaga Amlapitta (Pitta Vriddhi)",
+            "Sandhivata (Osteoarthritis)", "Acute Periapical Periodontitis", "Allergic Rhinitis"
+        )
+    }
+
     var banner by remember { mutableStateOf("") }
     var restorePasteBox by remember { mutableStateOf("") }
 
@@ -1043,7 +1060,6 @@ fun DoctorProWorkspace(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                // Specialty-Specific Interactive Tool Bar
                 when {
                     docSpecialty.equals("Dental", ignoreCase = true) -> {
                         Text("🦷 Dental Tooth Chart Quick-Picker (FDI):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
@@ -1129,8 +1145,16 @@ fun DoctorProWorkspace(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(value = diagnosis, onValueChange = { diagnosis = it }, label = { Text("Clinical Diagnosis (निदान)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                val matchedDiag = if (diagnosis.length >= 2) smartDiagnosisDict.filter { it.contains(diagnosis, ignoreCase = true) && !it.equals(diagnosis, ignoreCase = true) }.take(2) else emptyList()
+                if (matchedDiag.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        matchedDiag.forEach { dSug ->
+                            AssistChip(onClick = { diagnosis = dSug }, label = { Text("✨ $dSug", fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(value = labReportsNote, onValueChange = { labReportsNote = it }, label = { Text("Lab Reports / X-Ray / Scan Findings (e.g. Hb 12.5, HbA1c 6.2%)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = labReportsNote, onValueChange = { labReportsNote = it }, label = { Text("Lab Reports / X-Ray / Scan Findings") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(value = pathyaDiet, onValueChange = { pathyaDiet = it }, label = { Text("पथ्य-अपथ्य / Diet & Care Instructions") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 
@@ -1147,6 +1171,14 @@ fun DoctorProWorkspace(
                     }
                 }
                 OutlinedTextField(value = medName, onValueChange = { medName = it }, label = { Text("Medicine Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                val matchedMeds = if (medName.length >= 2) smartMedicineDict.filter { it.contains(medName, ignoreCase = true) && !it.equals(medName, ignoreCase = true) }.take(2) else emptyList()
+                if (matchedMeds.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        matchedMeds.forEach { mSug ->
+                            AssistChip(onClick = { medName = mSug }, label = { Text("💊 $mSug", fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = medDays, onValueChange = { medDays = it }, label = { Text("Duration") }, modifier = Modifier.weight(1f), singleLine = true)
