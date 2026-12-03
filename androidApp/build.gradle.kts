@@ -14,7 +14,23 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("ayumitra-release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "AyuMitra@2026"
+            keyAlias = "ayumitra"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "AyuMitra@2026"
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
