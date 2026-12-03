@@ -109,7 +109,7 @@ fun AyuMitraProApp(
     var lang by remember { mutableStateOf("mr") }
     var activePortal by remember { mutableStateOf("LOGIN") }
     var isOwnerMode by remember { mutableStateOf(false) }
-    var isFreeLaunchMode by remember { mutableStateOf(true) } // 100% Free until crowd grows
+    var isFreeLaunchMode by remember { mutableStateOf(true) }
     var loginTab by remember { mutableStateOf(0) }
 
     val hospitals = remember {
@@ -415,6 +415,7 @@ fun AyuMitraProApp(
                     var recPinInput by remember { mutableStateOf("") }
                     var showOwnerPin by remember { mutableStateOf(false) }
                     var ownerPin by remember { mutableStateOf("") }
+                    var failedAttempts by remember { mutableStateOf(0) }
                     var errorMsg by remember { mutableStateOf("") }
 
                     Column(
@@ -572,23 +573,31 @@ fun AyuMitraProApp(
                         if (showOwnerPin) {
                             OutlinedTextField(
                                 value = ownerPin,
-                                onValueChange = { if (it.length <= 4) ownerPin = it },
-                                label = { Text("Owner PIN") },
+                                onValueChange = { if (it.length <= 6) ownerPin = it },
+                                label = { Text("Secret 6-Digit Owner Code") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
+                                singleLine = true,
+                                enabled = failedAttempts < 3
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    if (ownerPin == "2026") {
+                                    if (failedAttempts >= 3) {
+                                        errorMsg = "🔒 Security Lockout! Restart app to try again."
+                                    } else if (ownerPin == "976350") {
+                                        failedAttempts = 0
+                                        ownerPin = ""
                                         isOwnerMode = true
                                         activePortal = "OWNER"
                                     } else {
-                                        errorMsg = "Invalid Owner PIN!"
+                                        failedAttempts++
+                                        ownerPin = ""
+                                        errorMsg = if (failedAttempts >= 3) "🔒 Locked after 3 wrong attempts!" else "Invalid Owner Code! (${3 - failedAttempts} attempts left)"
                                     }
                                 },
+                                enabled = failedAttempts < 3,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Unlock Owner Control")
@@ -1637,7 +1646,7 @@ fun OwnerMasterScreen(
         LanguageSwitcherBar(lang = lang, onSelect = onLangChange)
         Spacer(modifier = Modifier.height(12.dp))
         Text("⚕️ AyuMitra Pro — Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("PIN 2026 Verified • Android, Windows, macOS & iOS Ready", fontSize = 12.sp)
+        Text("Secret Code 976350 Verified • High-Security Mode", fontSize = 12.sp)
         Spacer(modifier = Modifier.height(12.dp))
 
         Card(
@@ -1692,4 +1701,3 @@ fun OwnerMasterScreen(
         TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout") }
     }
 }
-
