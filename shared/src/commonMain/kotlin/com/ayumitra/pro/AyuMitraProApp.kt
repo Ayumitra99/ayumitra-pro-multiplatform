@@ -109,6 +109,7 @@ fun AyuMitraProApp(
     var lang by remember { mutableStateOf("mr") }
     var activePortal by remember { mutableStateOf("LOGIN") }
     var isOwnerMode by remember { mutableStateOf(false) }
+    var isFreeLaunchMode by remember { mutableStateOf(true) } // 100% Free until crowd grows
     var loginTab by remember { mutableStateOf(0) }
 
     val hospitals = remember {
@@ -226,7 +227,7 @@ fun AyuMitraProApp(
     val patientRecords = remember { mutableStateListOf<ProPatientRecord>() }
 
     fun serializeFullVault(): String {
-        val header = listOf(docName, docSpecialty, docQualification, docRegNo, clinicName, clinicAddress, clinicPhone, clinicTiming, clinicLogoBadge, digitalSignatureText, upiPaymentId, defaultConsultFee, receptionPin).joinToString("||")
+        val header = listOf(docName, docSpecialty, docQualification, docRegNo, clinicName, clinicAddress, clinicPhone, clinicTiming, clinicLogoBadge, digitalSignatureText, upiPaymentId, defaultConsultFee, receptionPin, isFreeLaunchMode.toString()).joinToString("||")
         val recs = patientRecords.joinToString(";;") { r ->
             val medsStr = r.medicines.joinToString("~") { m -> "${m.name}^${m.dose}^${m.timing}^${m.duration}^${m.instruction}" }
             listOf(r.id, r.date, r.patientName, r.mobile, r.ageSex, r.bp, r.sugar, r.weight, r.allergies, r.specialtyNote, r.diagnosis, r.labReportsNote, r.pathyaDiet, medsStr, r.consultationFee.toString(), r.totalBill.toString(), r.paymentStatus, r.followUpDays).joinToString("|")
@@ -244,6 +245,7 @@ fun AyuMitraProApp(
                 clinicName = h[4]; clinicAddress = h[5]; clinicPhone = h[6]; clinicTiming = h[7]
                 clinicLogoBadge = h[8]; digitalSignatureText = h[9]; upiPaymentId = h[10]
                 defaultConsultFee = h[11]; receptionPin = h[12]
+                if (h.size >= 14) isFreeLaunchMode = h[13].toBooleanStrictOrNull() ?: true
             }
             if (parts.size > 2 && parts[2].isNotBlank()) {
                 patientRecords.clear()
@@ -373,6 +375,7 @@ fun AyuMitraProApp(
                     HospitalAndLabOnboardingScreen(
                         lang = lang,
                         onLangChange = { lang = it },
+                        isFreeLaunchMode = isFreeLaunchMode,
                         hospitals = hospitals,
                         labs = pathologyLabs,
                         onBack = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }
@@ -383,6 +386,11 @@ fun AyuMitraProApp(
                     OwnerMasterScreen(
                         lang = lang,
                         onLangChange = { lang = it },
+                        isFreeLaunchMode = isFreeLaunchMode,
+                        onToggleFreeMode = {
+                            isFreeLaunchMode = it
+                            syncSave()
+                        },
                         docCount = if (docRegistered) 1 else 0,
                         hospitalCount = hospitals.size,
                         labCount = pathologyLabs.size,
@@ -430,7 +438,7 @@ fun AyuMitraProApp(
                             fontSize = 12.sp,
                             color = Color.DarkGray
                         )
-                        Text("Android • Windows • macOS • iOS • Offline-First", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        Text("100% Free Launch Edition • Android, Windows, macOS & iOS", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
 
                         Spacer(modifier = Modifier.height(14.dp))
                         TabRow(selectedTabIndex = loginTab) {
@@ -445,7 +453,7 @@ fun AyuMitraProApp(
                             0 -> {
                                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                                     Column(modifier = Modifier.padding(18.dp)) {
-                                        Text(t(lang, "रुग्ण व आरोग्य प्रवेश", "मरीज़ और स्वास्थ्य प्रवेश", "Patient Health & Hospital Finder"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        Text(t(lang, "रुग्ण व आरोग्य प्रवेश (मोफत)", "मरीज़ और स्वास्थ्य प्रवेश (निःशुल्क)", "Patient Health & Hospital Finder (Free)"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Spacer(modifier = Modifier.height(10.dp))
                                         OutlinedTextField(value = patName, onValueChange = { patName = it }, label = { Text(t(lang, "तुमचे नाव", "आपका नाम", "Your Name")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(8.dp))
@@ -464,7 +472,13 @@ fun AyuMitraProApp(
                                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                                     Column(modifier = Modifier.padding(18.dp)) {
                                         Text("Doctor Pro Workspace (All Specialties)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                        Text("7-Day Free Trial • ₹499/Month", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            if (isFreeLaunchMode) "🎉 100% Free Launch Offer • Unlimited Rx & Letterhead"
+                                            else "7-Day Free Trial • ₹499/Month",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                         Spacer(modifier = Modifier.height(10.dp))
                                         OutlinedTextField(value = docName, onValueChange = { docName = it }, label = { Text("Doctor Name (Dr. ...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(8.dp))
@@ -482,9 +496,9 @@ fun AyuMitraProApp(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         OutlinedTextField(value = docRegNo, onValueChange = { docRegNo = it }, label = { Text("Medical / Dental / Council Reg. No.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        OutlinedTextField(value = docId, onValueChange = { docId = it }, label = { Text("Login ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(value = docId, onValueChange = { docId = it }, label = { Text("Login ID (Optional in Free Launch)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        OutlinedTextField(value = docPass, onValueChange = { docPass = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(value = docPass, onValueChange = { docPass = it }, label = { Text("Password (Optional in Free Launch)") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(14.dp))
                                         Button(
                                             onClick = {
@@ -499,7 +513,7 @@ fun AyuMitraProApp(
                                             },
                                             modifier = Modifier.fillMaxWidth().height(50.dp)
                                         ) {
-                                            Text("Launch Doctor Workspace")
+                                            Text("Launch Free Doctor Workspace")
                                         }
                                     }
                                 }
@@ -548,7 +562,7 @@ fun AyuMitraProApp(
                             onClick = { isOwnerMode = false; activePortal = "HOSPITAL_LAB" },
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text("🏥 Hospital / Pathology Lab Subscription Portal")
+                            Text(if (isFreeLaunchMode) "🏥 Hospital & Pathology Lab Free Registration" else "🏥 Hospital / Pathology Lab Subscription Portal")
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -1486,6 +1500,7 @@ fun DoctorProWorkspace(
 fun HospitalAndLabOnboardingScreen(
     lang: String,
     onLangChange: (String) -> Unit,
+    isFreeLaunchMode: Boolean,
     hospitals: MutableList<SubscribedHospital>,
     labs: MutableList<SubscribedPathologyLab>,
     onBack: () -> Unit
@@ -1512,13 +1527,19 @@ fun HospitalAndLabOnboardingScreen(
             TextButton(onClick = onBack) { Text("← Back") }
         }
         TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0; msg = "" }, text = { Text("🏥 Hospital Subscription") })
-            Tab(selected = tab == 1, onClick = { tab = 1; msg = "" }, text = { Text("🔬 Pathology Lab Subscription") })
+            Tab(selected = tab == 0, onClick = { tab = 0; msg = "" }, text = { Text("🏥 Hospital Listing") })
+            Tab(selected = tab == 1, onClick = { tab = 1; msg = "" }, text = { Text("🔬 Pathology Lab") })
         }
         Spacer(modifier = Modifier.height(12.dp))
 
         if (tab == 0) {
-            Text("Hospital Subscription (₹1,999/Month):", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(
+                if (isFreeLaunchMode) "🏥 Hospital Free Listing & OPD Token Portal (₹0 - Free Launch):"
+                else "Hospital Subscription (₹1,999/Month):",
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(value = hName, onValueChange = { hName = it }, label = { Text("Hospital Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Spacer(modifier = Modifier.height(6.dp))
@@ -1533,15 +1554,21 @@ fun HospitalAndLabOnboardingScreen(
                     if (hName.isNotBlank() && hCity.isNotBlank()) {
                         hospitals.add(0, SubscribedHospital(hName, hCity, hSpec, hPhone, "9 AM - 9 PM", 1))
                         hName = ""; hCity = ""; hSpec = ""; hPhone = ""
-                        msg = "✅ Hospital Subscribed & Listed Live!"
+                        msg = "✅ Hospital Listed Live for Patients (Free Launch)!"
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
-                Text("Activate Hospital Subscription")
+                Text("Register Hospital Free")
             }
         } else {
-            Text("Pathology Lab Subscription (₹999/Month):", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(
+                if (isFreeLaunchMode) "🔬 Pathology Lab Free Listing & Rate Card (₹0 - Free Launch):"
+                else "Pathology Lab Subscription (₹999/Month):",
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(value = lName, onValueChange = { lName = it }, label = { Text("Pathology Lab Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Spacer(modifier = Modifier.height(6.dp))
@@ -1574,12 +1601,12 @@ fun HospitalAndLabOnboardingScreen(
                         labs.add(0, SubscribedPathologyLab(lName, lCity, lPhone, true, finalTests))
                         draftTests.clear()
                         lName = ""; lCity = ""; lPhone = ""
-                        msg = "✅ Pathology Lab & Price List Live!"
+                        msg = "✅ Pathology Lab & Price List Live (Free Launch)!"
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
-                Text("Activate Pathology Lab Subscription")
+                Text("Register Pathology Lab Free")
             }
         }
         if (msg.isNotEmpty()) {
@@ -1593,6 +1620,8 @@ fun HospitalAndLabOnboardingScreen(
 fun OwnerMasterScreen(
     lang: String,
     onLangChange: (String) -> Unit,
+    isFreeLaunchMode: Boolean,
+    onToggleFreeMode: (Boolean) -> Unit,
     docCount: Int,
     hospitalCount: Int,
     labCount: Int,
@@ -1609,8 +1638,31 @@ fun OwnerMasterScreen(
         Spacer(modifier = Modifier.height(12.dp))
         Text("⚕️ AyuMitra Pro — Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text("PIN 2026 Verified • Android, Windows, macOS & iOS Ready", fontSize = 12.sp)
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = if (isFreeLaunchMode) Color(0xFFE8F5E9) else Color(0xFFFFF3E0))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (isFreeLaunchMode) "🎉 App Status: 100% FREE LAUNCH" else "💳 App Status: PAID SUBSCRIPTION",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = Color(0xFF0D5C46)
+                    )
+                    Text("Switch anytime when crowd grows", fontSize = 11.sp)
+                }
+                Switch(checked = isFreeLaunchMode, onCheckedChange = onToggleFreeMode)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
         Button(onClick = onOpenDoctor, modifier = Modifier.fillMaxWidth().height(50.dp)) {
             Text("👨‍⚕️ Doctor Pro Cabin Workspace")
         }
@@ -1624,15 +1676,15 @@ fun OwnerMasterScreen(
         }
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(onClick = onOpenHospitalLab, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            Text("🔬 Manage Subscribed Hospitals & Labs")
+            Text("🔬 Manage Listed Hospitals & Labs")
         }
         Spacer(modifier = Modifier.height(16.dp))
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Live Platform Analytics:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("• Subscribed Hospitals: $hospitalCount (₹1,999/mo)")
-                Text("• Subscribed Pathology Labs: $labCount (₹999/mo)")
-                Text("• Active Doctor Workspaces: $docCount (₹499/mo)")
+                Text("• Listed Hospitals: $hospitalCount (${if (isFreeLaunchMode) "Free" else "₹1,999/mo"})")
+                Text("• Listed Pathology Labs: $labCount (${if (isFreeLaunchMode) "Free" else "₹999/mo"})")
+                Text("• Active Doctor Workspaces: $docCount (${if (isFreeLaunchMode) "Free" else "₹499/mo"})")
                 Text("• Saved Patient EMRs: $rxCount (Clinic Billing: ₹$totalRevenue)")
             }
         }
@@ -1640,3 +1692,4 @@ fun OwnerMasterScreen(
         TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout") }
     }
 }
+
