@@ -7,8 +7,19 @@ import java.net.URI
 import java.net.URLEncoder
 
 fun main() = application {
+    val storageDir = File(System.getProperty("user.home"), ".ayumitra_pro")
+    if (!storageDir.exists()) storageDir.mkdirs()
+    val vaultFile = File(storageDir, "clinical_vault.dat")
+    val initialVault = if (vaultFile.exists()) vaultFile.readText() else ""
+
     Window(onCloseRequest = ::exitApplication, title = "AyuMitra Pro — Clinical & Hospital OS") {
         AyuMitraProApp(
+            initialSavedState = initialVault,
+            onSavePersistentState = { newData ->
+                try {
+                    vaultFile.writeText(newData)
+                } catch (_: Exception) {}
+            },
             onPrintLetterheadHtml = { html ->
                 try {
                     val tempFile = File.createTempFile("AyuMitra_Letterhead_", ".html")
