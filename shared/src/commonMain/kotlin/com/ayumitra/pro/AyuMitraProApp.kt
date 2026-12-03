@@ -121,34 +121,72 @@ private fun detectDrugInteractionWarning(drugs: List<ProMedicineItem>, allergies
     val names = drugs.map { it.name.lowercase() }
     val allg = allergies.lowercase()
     if (allg.contains("penicillin") && names.any { it.contains("amoxicillin") || it.contains("ampicillin") || it.contains("clavulanic") }) {
-        return "🚨 ALLERGY ALERT: Patient has Penicillin Allergy! Avoid Amoxicillin/Clavulanic Acid."
+        return "ALLERGY ALERT: Penicillin Allergy! Avoid Amoxicillin/Clavulanic Acid."
     }
     if (allg.contains("nsaid") && names.any { it.contains("aceclofenac") || it.contains("ibuprofen") || it.contains("diclofenac") }) {
-        return "🚨 ALLERGY ALERT: Patient has NSAID Allergy! Avoid Aceclofenac/Ibuprofen."
+        return "ALLERGY ALERT: NSAID Allergy! Avoid Aceclofenac/Ibuprofen."
     }
     val nsaidCount = names.count { it.contains("aceclofenac") || it.contains("ibuprofen") || it.contains("diclofenac") || it.contains("aspirin") }
     if (nsaidCount >= 2) {
-        return "⚠️ INTERACTION WARNING: Multiple NSAIDs prescribed together. High risk of GI bleeding/acidity."
+        return "INTERACTION WARNING: Multiple NSAIDs prescribed together."
     }
     return ""
 }
 
-private fun getAiClinicalCoPilotSuggestion(complaints: String): Triple<String, String, String> {
+private fun suggestDiagnosisForComplaint(complaints: String): String {
     val c = complaints.lowercase()
     return when {
         c.contains("fever") || c.contains("cough") || c.contains("cold") || c.contains("ताप") || c.contains("खोकला") ->
-            Triple("[J06.9] Acute Viral Upper Respiratory Tract Infection", "CBC, CRP, Throat Swab", "कोमट पाणी पिणे, वाफ घेणे, थंड पदार्थ व आईस्क्रीम टाळणे.")
+            "[J06.9] Acute Viral Upper Respiratory Tract Infection"
         c.contains("acid") || c.contains("burn") || c.contains("gas") || c.contains("पित्त") || c.contains("जळजळ") ->
-            Triple("[K21.9] Urdhwaga Amlapitta / GERD", "LFT, H. Pylori Test", "तिखट-तेलकट, आंबट पदार्थ व चहा-कॉफी टाळणे; वेळेवर सात्त्विक जेवण घेणे.")
+            "[K21.9] Urdhwaga Amlapitta / GERD"
         c.contains("joint") || c.contains("knee") || c.contains("pain") || c.contains("सांधे") ->
-            Triple("[M19.9] Sandhivata (Osteoarthritis)", "Serum Uric Acid, Vitamin D3, X-Ray Joint", "गरम पाण्याने शेक घेणे, हलका व्यायाम करणे, वातूळ पदार्थ टाळणे.")
+            "[M19.9] Sandhivata (Osteoarthritis)"
         c.contains("tooth") || c.contains("dental") || c.contains("दाता") ->
-            Triple("[K04.4] Acute Periapical Periodontitis", "IOPA Dental X-Ray / OPG", "कोमट मीठाच्या पाण्याने गुळण्या करणे, कडक व अतिथंड पदार्थ टाळणे.")
+            "[K04.4] Acute Periapical Periodontitis"
         c.contains("sugar") || c.contains("thirst") || c.contains("मधुमेह") ->
-            Triple("[E11] Type 2 Diabetes Mellitus", "Fasting/PP Blood Sugar, HbA1c, Urine Routine", "साखर, गूळ, मैदा व गोड पदार्थ पूर्ण टाळणे; रोज ४० मिनिटे चालणे.")
+            "[E11] Type 2 Diabetes Mellitus"
         c.contains("bp") || c.contains("hypertension") || c.contains("रक्तदाब") ->
-            Triple("[I10] Essential Hypertension", "ECG, Lipid Profile, KFT", "आहारात मीठ कमी करणे, तळलेले पदार्थ टाळणे, नियमित प्राणायाम करणे.")
-        else -> Triple("", "", "")
+            "[I10] Essential Hypertension"
+        else -> ""
+    }
+}
+
+private fun suggestTestsForComplaint(complaints: String): String {
+    val c = complaints.lowercase()
+    return when {
+        c.contains("fever") || c.contains("cough") || c.contains("cold") || c.contains("ताप") || c.contains("खोकला") ->
+            "CBC, CRP, Throat Swab"
+        c.contains("acid") || c.contains("burn") || c.contains("gas") || c.contains("पित्त") || c.contains("जळजळ") ->
+            "LFT, H. Pylori Test"
+        c.contains("joint") || c.contains("knee") || c.contains("pain") || c.contains("सांधे") ->
+            "Serum Uric Acid, Vitamin D3, X-Ray Joint"
+        c.contains("tooth") || c.contains("dental") || c.contains("दाता") ->
+            "IOPA Dental X-Ray / OPG"
+        c.contains("sugar") || c.contains("thirst") || c.contains("मधुमेह") ->
+            "Fasting/PP Blood Sugar, HbA1c, Urine Routine"
+        c.contains("bp") || c.contains("hypertension") || c.contains("रक्तदाब") ->
+            "ECG, Lipid Profile, KFT"
+        else -> ""
+    }
+}
+
+private fun suggestDietForComplaint(complaints: String): String {
+    val c = complaints.lowercase()
+    return when {
+        c.contains("fever") || c.contains("cough") || c.contains("cold") || c.contains("ताप") || c.contains("खोकला") ->
+            "कोमट पाणी पिणे, वाफ घेणे, थंड पदार्थ व आईस्क्रीम टाळणे."
+        c.contains("acid") || c.contains("burn") || c.contains("gas") || c.contains("पित्त") || c.contains("जळजळ") ->
+            "तिखट-तेलकट, आंबट पदार्थ व चहा-कॉफी टाळणे; वेळेवर सात्त्विक जेवण घेणे."
+        c.contains("joint") || c.contains("knee") || c.contains("pain") || c.contains("सांधे") ->
+            "गरम पाण्याने शेक घेणे, हलका व्यायाम करणे, वातूळ पदार्थ टाळणे."
+        c.contains("tooth") || c.contains("dental") || c.contains("दाता") ->
+            "कोमट मीठाच्या पाण्याने गुळण्या करणे, कडक व अतिथंड पदार्थ टाळणे."
+        c.contains("sugar") || c.contains("thirst") || c.contains("मधुमेह") ->
+            "साखर, गूळ, मैदा व गोड पदार्थ पूर्ण टाळणे; रोज ४० मिनिटे चालणे."
+        c.contains("bp") || c.contains("hypertension") || c.contains("रक्तदाब") ->
+            "आहारात मीठ कमी करणे, तळलेले पदार्थ टाळणे, नियमित प्राणायाम करणे."
+        else -> ""
     }
 }
 
@@ -213,11 +251,11 @@ fun AyuMitraProApp(
     var docQualification by remember { mutableStateOf("MBBS / MD / BAMS / BDS") }
     var docRegNo by remember { mutableStateOf("REG-2026-IND") }
     var clinicName by remember { mutableStateOf("AyuMitra Advanced Multispeciality Clinic") }
-    var clinicBranch by remember { mutableStateOf("Main Branch — Nagpur") }
+    var clinicBranch by remember { mutableStateOf("Main Branch - Nagpur") }
     var clinicAddress by remember { mutableStateOf("Main Road, Nagpur, Maharashtra") }
     var clinicPhone by remember { mutableStateOf("9823000000") }
     var clinicTiming by remember { mutableStateOf("Morning: 10 AM - 2 PM | Evening: 6 PM - 9 PM") }
-    var clinicLogoBadge by remember { mutableStateOf("⚕️") }
+    var clinicLogoBadge by remember { mutableStateOf("Rx") }
     var digitalSignatureText by remember { mutableStateOf("Dr. Vaibhav Halge (Digitally Signed)") }
     var upiPaymentId by remember { mutableStateOf("clinic@upi") }
     var teleConsultUrl by remember { mutableStateOf("https://meet.jit.si/AyuMitraClinicOPD") }
@@ -315,26 +353,31 @@ fun AyuMitraProApp(
         ).joinToString("||")
         val recs = patientRecords.joinToString(";;") { r ->
             val medsStr = r.medicines.joinToString("~") { m -> "${m.name}^${m.dose}^${m.timing}^${m.duration}^${m.instruction}" }
-            listOf(r.id, r.date, r.patientName, r.abhaId, r.mobile, r.ageSex, r.bp, r.sugar, r.weight, r.allergies, r.specialtyNote, r.chiefComplaints, r.diagnosis, r.advisedTests, r.labReportsNote, r.pathyaDiet, medsStr, r.consultationFee.toString(), r.totalBill.toString(), r.paymentStatus, r.followUpDays).joinToString("|")
+            listOf(
+                r.id, r.date, r.patientName, r.abhaId, r.mobile, r.ageSex, r.bp, r.sugar,
+                r.weight, r.allergies, r.specialtyNote, r.chiefComplaints, r.diagnosis,
+                r.advisedTests, r.labReportsNote, r.pathyaDiet, medsStr,
+                r.consultationFee.toString(), r.totalBill.toString(), r.paymentStatus, r.followUpDays
+            ).joinToString("|")
         }
-        return "AYUPRO_V10##$header##$recs"
+        return "AYUPRO_V11##$header##$recs"
     }
 
     fun restoreFromVault(raw: String): Boolean {
-        if (!raw.startsWith("AYUPRO_V10##") && !raw.startsWith("AYUPRO_V9##") && !raw.startsWith("AYUPRO_V8##")) return false
+        if (!raw.startsWith("AYUPRO_V11##") && !raw.startsWith("AYUPRO_V10##")) return false
         return try {
             val parts = raw.split("##")
             val h = parts[1].split("||")
-            if (h.size >= 15) {
+            if (h.size >= 20) {
                 docName = h[0]; docSpecialty = h[1]; docQualification = h[2]; docRegNo = h[3]
                 clinicName = h[4]; clinicBranch = h[5]; clinicAddress = h[6]; clinicPhone = h[7]
                 clinicTiming = h[8]; clinicLogoBadge = h[9]; digitalSignatureText = h[10]
                 upiPaymentId = h[11]; teleConsultUrl = h[12]; defaultConsultFee = h[13]; receptionPin = h[14]
-                if (h.size >= 16) isFreeLaunchMode = h[15].toBooleanStrictOrNull() ?: true
-                if (h.size >= 17) docRegistered = h[16].toBooleanStrictOrNull() ?: false
-                if (h.size >= 18) savedDocLoginId = h[17]
-                if (h.size >= 19) savedDocPassword = h[18]
-                if (h.size >= 20) privacyAndLocationAccepted = h[19].toBooleanStrictOrNull() ?: false
+                isFreeLaunchMode = h[15].toBooleanStrictOrNull() ?: true
+                docRegistered = h[16].toBooleanStrictOrNull() ?: false
+                savedDocLoginId = h[17]
+                savedDocPassword = h[18]
+                privacyAndLocationAccepted = h[19].toBooleanStrictOrNull() ?: false
             }
             if (parts.size > 2 && parts[2].isNotBlank()) {
                 patientRecords.clear()
@@ -547,7 +590,7 @@ fun AyuMitraProApp(
                         item {
                             LanguageSwitcherBar(lang = lang, onSelect = { lang = it })
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text("⚕️ AyuMitra Pro", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("AyuMitra Pro", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Text(
                                 t(
                                     lang,
@@ -651,8 +694,8 @@ fun AyuMitraProApp(
 
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Text(
-                                                if (isFreeLaunchMode) "🎉 100% Free Launch Offer • Zero-Lag Clinical OS"
-                                                else "Doctor Pro Subscription • ₹499/Month",
+                                                if (isFreeLaunchMode) "100% Free Launch Offer • Zero-Lag Clinical OS"
+                                                else "Doctor Pro Subscription • Rs. 499/Month",
                                                 fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.Bold
@@ -785,7 +828,7 @@ fun AyuMitraProApp(
                                 },
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text(if (isFreeLaunchMode) "🏥 Hospital & Pathology Lab Free Registration" else "🏥 Hospital / Pathology Lab Subscription Portal")
+                                Text(if (isFreeLaunchMode) "Hospital & Pathology Lab Free Registration" else "Hospital / Pathology Lab Subscription Portal")
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             TextButton(onClick = { showOwnerPin = !showOwnerPin }) {
@@ -806,7 +849,7 @@ fun AyuMitraProApp(
                                 Button(
                                     onClick = {
                                         if (failedAttempts >= 3) {
-                                            errorMsg = "🔒 Security Lockout! Restart app to try again."
+                                            errorMsg = "Security Lockout! Restart app to try again."
                                         } else if (ownerPin == "976350") {
                                             failedAttempts = 0
                                             ownerPin = ""
@@ -815,7 +858,7 @@ fun AyuMitraProApp(
                                         } else {
                                             failedAttempts++
                                             ownerPin = ""
-                                            errorMsg = if (failedAttempts >= 3) "🔒 Locked after 3 wrong attempts!" else "Invalid Owner Code! (${3 - failedAttempts} attempts left)"
+                                            errorMsg = if (failedAttempts >= 3) "Locked after 3 wrong attempts!" else "Invalid Owner Code! (${3 - failedAttempts} attempts left)"
                                         }
                                     },
                                     enabled = failedAttempts < 3,
@@ -838,7 +881,7 @@ fun LanguageSwitcherBar(lang: String, onSelect: (String) -> Unit) {
         listOf("mr" to "मराठी", "hi" to "हिन्दी", "en" to "English").forEach { (code, label) ->
             if (lang == code) {
                 Button(onClick = { onSelect(code) }, modifier = Modifier.weight(1f).height(38.dp), contentPadding = PaddingValues(0.dp)) {
-                    Text("✓ $label", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
                 OutlinedButton(onClick = { onSelect(code) }, modifier = Modifier.weight(1f).height(38.dp), contentPadding = PaddingValues(0.dp)) {
@@ -865,8 +908,8 @@ fun SmartWaitingRoomTvScreen(
     ) {
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("📺 LIVE OPD TOKEN BOARD", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
-                TextButton(onClick = onBack) { Text("← Close TV") }
+                Text("LIVE OPD TOKEN BOARD", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = onBack) { Text("<- Close TV") }
             }
             Text(clinicName, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("Consulting Doctor: $docName", fontSize = 14.sp, color = Color.DarkGray)
@@ -898,7 +941,7 @@ fun SmartWaitingRoomTvScreen(
         items(waitingList) { q ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Token #${q.tokenNo} — ${q.patientName}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Token #${q.tokenNo} - ${q.patientName}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(q.visitType, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -941,18 +984,18 @@ fun ReceptionDeskScreen(
         return """
             <html><body style='font-family:sans-serif;padding:28px;'>
             <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;'>
-              <h2 style='color:#0D5C46;margin:0;'>🏥 $clinicName — IPD DISCHARGE SUMMARY</h2>
+              <h2 style='color:#0D5C46;margin:0;'>$clinicName - IPD DISCHARGE SUMMARY</h2>
               <p style='margin:2px 0;font-size:13px;'><b>Consultant:</b> $docName ($docQualification) | Reg: $docRegNo</p>
               <p style='margin:2px 0;font-size:12px;'>$clinicAddress | Ph: $clinicPhone</p>
             </div>
             <div style='background:#F1F8E9;padding:12px;margin:14px 0;border-radius:6px;font-size:13px;'>
               <b>Patient Name:</b> ${bed.patientName}<br/>
               <b>Ward / Bed ID:</b> ${bed.wardType} (${bed.bedId})<br/>
-              <b>Duration of Stay:</b> ${bed.daysAdmitted} Days @ ₹${bed.dailyCharge}/day<br/>
+              <b>Duration of Stay:</b> ${bed.daysAdmitted} Days @ Rs. ${bed.dailyCharge}/day<br/>
               <b>Condition at Discharge:</b> Hemodynamically Stable & Improved
             </div>
             <div style='border:1px solid #ccc;padding:12px;border-radius:6px;font-size:14px;'>
-              <b>IPD Final Hospitalization Bill:</b> ₹$bedTotal (Paid & Settled)
+              <b>IPD Final Hospitalization Bill:</b> Rs. $bedTotal (Paid & Settled)
             </div>
             <p style='margin-top:36px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p>
             </body></html>
@@ -964,13 +1007,13 @@ fun ReceptionDeskScreen(
             LanguageSwitcherBar(lang = lang, onSelect = onLangChange)
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("🛎️ Reception & IPD Desk — $clinicName", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                TextButton(onClick = onBack) { Text("← Exit") }
+                Text("Reception & IPD Desk - $clinicName", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                TextButton(onClick = onBack) { Text("<- Exit") }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Doctor: $docName | Fee: ₹$defaultFee", fontSize = 12.sp)
+                Text("Doctor: $docName | Fee: Rs. $defaultFee", fontSize = 12.sp)
                 OutlinedButton(onClick = onOpenTvDisplay, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                    Text("📺 Smart TV Queue", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Smart TV Queue", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -978,13 +1021,13 @@ fun ReceptionDeskScreen(
                 Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text("Paid Collection", fontSize = 11.sp)
-                        Text("₹$totalCollected", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF1B5E20))
+                        Text("Rs. $totalCollected", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF1B5E20))
                     }
                 }
                 Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE))) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text("Pending Dues", fontSize = 11.sp)
-                        Text("₹$totalPending", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.error)
+                        Text("Rs. $totalPending", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -1000,7 +1043,7 @@ fun ReceptionDeskScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = vType == "New Visit", onClick = { vType = "New Visit" }, label = { Text("New Visit") })
                 FilterChip(selected = vType == "Follow-up", onClick = { vType = "Follow-up" }, label = { Text("Follow-up") })
-                FilterChip(selected = vType == "Video Consult", onClick = { vType = "Video Consult" }, label = { Text("🎥 Video") })
+                FilterChip(selected = vType == "Video Consult", onClick = { vType = "Video Consult" }, label = { Text("Video") })
             }
             Button(
                 onClick = {
@@ -1014,7 +1057,7 @@ fun ReceptionDeskScreen(
                 Text("+ Generate Token #${opdQueue.size + 1}")
             }
             Spacer(modifier = Modifier.height(14.dp))
-            Text("🛏️ IPD Ward, Bed Allotment & Discharge Summary (${hospitalBeds.count { !it.isOccupied }} Available):", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.secondary)
+            Text("IPD Ward, Bed Allotment & Discharge Summary (${hospitalBeds.count { !it.isOccupied }} Available):", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.secondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = admitPatientInput, onValueChange = { admitPatientInput = it }, label = { Text("Patient Name") }, modifier = Modifier.weight(2f), singleLine = true)
                 OutlinedTextField(value = admitDaysInput, onValueChange = { admitDaysInput = it.filter { c -> c.isDigit() } }, label = { Text("Days") }, modifier = Modifier.weight(1f), singleLine = true)
@@ -1029,8 +1072,8 @@ fun ReceptionDeskScreen(
             ) {
                 Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${bed.bedId} — ${bed.wardType} (₹${bed.dailyCharge}/day)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(if (bed.isOccupied) "Patient: ${bed.patientName} (${bed.daysAdmitted}d = ₹${bed.dailyCharge * bed.daysAdmitted})" else "Status: AVAILABLE", fontSize = 12.sp)
+                        Text("${bed.bedId} - ${bed.wardType} (Rs. ${bed.dailyCharge}/day)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(if (bed.isOccupied) "Patient: ${bed.patientName} (${bed.daysAdmitted}d = Rs. ${bed.dailyCharge * bed.daysAdmitted})" else "Status: AVAILABLE", fontSize = 12.sp)
                     }
                     if (bed.isOccupied) {
                         OutlinedButton(onClick = {
@@ -1061,7 +1104,7 @@ fun ReceptionDeskScreen(
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Token #${q.tokenNo} — ${q.patientName} (${q.ageSex})", fontWeight = FontWeight.Bold)
+                        Text("Token #${q.tokenNo} - ${q.patientName} (${q.ageSex})", fontWeight = FontWeight.Bold)
                         Text("Type: ${q.visitType} | Status: ${q.status}", fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = { opdQueue[qIdx] = q.copy(status = "In Cabin") }) {
@@ -1080,7 +1123,7 @@ fun ReceptionDeskScreen(
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${rec.patientName} — ₹${rec.totalBill}", fontWeight = FontWeight.Bold)
+                            Text("${rec.patientName} - Rs. ${rec.totalBill}", fontWeight = FontWeight.Bold)
                             Text("Status: ${rec.paymentStatus}", fontSize = 12.sp, color = if (rec.paymentStatus == "Paid") Color(0xFF1B5E20) else MaterialTheme.colorScheme.error)
                         }
                         if (rec.paymentStatus != "Paid") {
@@ -1117,7 +1160,7 @@ fun PatientHubScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(t(lang, "रुग्ण आरोग्य व ABHA लॉकर", "मरीज़ स्वास्थ्य और ABHA लॉकर", "Patient Care & ABHA Locker"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                TextButton(onClick = onBack) { Text("← Back") }
+                TextButton(onClick = onBack) { Text("<- Back") }
             }
 
             Card(
@@ -1126,7 +1169,7 @@ fun PatientHubScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
             ) {
                 Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("🚑 Emergency Ambulance / SOS (108 / 112)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    Text("Emergency Ambulance / SOS (108 / 112)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     Button(
                         onClick = { onDial("108") },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -1139,10 +1182,10 @@ fun PatientHubScreen(
             }
 
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("🏥 Hospitals", fontSize = 12.sp) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("🔬 Labs", fontSize = 12.sp) })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("📂 Health Locker", fontSize = 12.sp) })
-                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("🌿 Lifestyle", fontSize = 12.sp) })
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Hospitals", fontSize = 12.sp) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Labs", fontSize = 12.sp) })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Health Locker", fontSize = 12.sp) })
+                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Lifestyle", fontSize = 12.sp) })
             }
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -1172,28 +1215,28 @@ fun PatientHubScreen(
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("🏥 ${hosp.name}", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                                Text("📍 ${hosp.city}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                                Text(hosp.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                Text(hosp.city, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                             }
                             Text("Departments: ${hosp.specialties}", fontSize = 12.sp)
                             Text("OPD: ${hosp.opdTiming} | Phone: ${hosp.phone}", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Button(
-                                    onClick = { bookedAlert = "✅ ${hosp.name} येथे तुमचा OPD नंबर #${hosp.nextTokenAvailable} लागला आहे!" },
+                                    onClick = { bookedAlert = "${hosp.name} येथे तुमचा OPD नंबर #${hosp.nextTokenAvailable} लागला आहे!" },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 6.dp)
                                 ) {
-                                    Text("🎟️ OPD #${hosp.nextTokenAvailable}", fontSize = 11.sp)
+                                    Text("OPD #${hosp.nextTokenAvailable}", fontSize = 11.sp)
                                 }
                                 OutlinedButton(
-                                    onClick = { bookedAlert = "🎥 Video Consult Link: $teleConsultUrl" },
+                                    onClick = { bookedAlert = "Video Consult Link: $teleConsultUrl" },
                                     contentPadding = PaddingValues(horizontal = 6.dp)
                                 ) {
-                                    Text("🎥 Video", fontSize = 11.sp)
+                                    Text("Video", fontSize = 11.sp)
                                 }
                                 OutlinedButton(onClick = { onDial(hosp.phone) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                                    Text("📞 Call", fontSize = 11.sp)
+                                    Text("Call", fontSize = 11.sp)
                                 }
                             }
                         }
@@ -1207,32 +1250,32 @@ fun PatientHubScreen(
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("🔬 ${lab.name}", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                                Text("📍 ${lab.city}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
+                                Text(lab.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                Text(lab.city, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
                             }
-                            Text("Phone: ${lab.phone} | ${if (lab.homeCollection) "🏠 Home Collection" else "Walk-in"}", fontSize = 12.sp)
+                            Text("Phone: ${lab.phone} | ${if (lab.homeCollection) "Home Collection" else "Walk-in"}", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(
                                 onClick = { selectedLab = if (selectedLab == lab) null else lab },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (selectedLab == lab) "▲ Hide Test Charges" else "📋 View Lab Test Charges (${lab.tests.size} Tests)", fontSize = 12.sp)
+                                Text(if (selectedLab == lab) "Hide Test Charges" else "View Lab Test Charges (${lab.tests.size} Tests)", fontSize = 12.sp)
                             }
                             if (selectedLab == lab) {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                HorizontalDivider()
+                                Divider(thickness = 1.dp)
                                 lab.tests.forEach { test ->
                                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(test.testName, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                             Text("Report: ${test.reportTime}", fontSize = 11.sp, color = Color.Gray)
                                         }
-                                        Text("₹${test.price}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("Rs. ${test.price}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
                                     }
-                                    HorizontalDivider(color = Color(0xFFEEEEEE))
+                                    Divider(thickness = 0.5.dp, color = Color(0xFFEEEEEE))
                                 }
                                 OutlinedButton(onClick = { onDial(lab.phone) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                                    Text("📞 Call Lab for Test Booking")
+                                    Text("Call Lab for Test Booking")
                                 }
                             }
                         }
@@ -1242,7 +1285,7 @@ fun PatientHubScreen(
 
             2 -> {
                 item {
-                    Text("📂 ABHA Digital Health Locker & Vaccination Schedule:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                    Text("ABHA Digital Health Locker & Vaccination Schedule:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.height(8.dp))
                     if (patientRecords.isEmpty()) {
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -1263,8 +1306,8 @@ fun PatientHubScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text("💉 Adult & Child Vaccination Reminder:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
-                            Text("• Tetanus / Td Booster: Every 10 Years\n• Annual Influenza (Flu) Vaccine: Recommended\n• Hepatitis B & Pneumococcal: Check with Doctor", fontSize = 12.sp)
+                            Text("Adult & Child Vaccination Reminder:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
+                            Text("- Tetanus / Td Booster: Every 10 Years\n- Annual Influenza (Flu) Vaccine: Recommended\n- Hepatitis B & Pneumococcal: Check with Doctor", fontSize = 12.sp)
                         }
                     }
                 }
@@ -1274,9 +1317,9 @@ fun PatientHubScreen(
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("🌿 आयुर्वेदिक निरोगी जीवनशैली मार्गदर्शक", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("आयुर्वेदिक निरोगी जीवनशैली मार्गदर्शक", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("• दिनचर्या: सूर्योदयापूर्वी उठणे, कोमट पाणी पिणे व १५ मिनिटे प्राणायाम करणे.\n• ऋतुचर्या व सात्त्विक आहार: ऋतूनुसार ताजे अन्न घेणे आणि जंक फूड टाळणे.\n• योग्य निद्रा: रात्री वेळेवर झोपणे.\n\n⚕️ टीप: हा विभाग फक्त निरोगी जीवनशैलीसाठी आहे; उपचारांसाठी डॉक्टरांचा सल्ला घ्या.", fontSize = 13.sp)
+                            Text("- दिनचर्या: सूर्योदयापूर्वी उठणे, कोमट पाणी पिणे व १५ मिनिटे प्राणायाम करणे.\n- ऋतुचर्या व सात्त्विक आहार: ऋतूनुसार ताजे अन्न घेणे आणि जंक फूड टाळणे.\n- योग्य निद्रा: रात्री वेळेवर झोपणे.\n\nटीप: हा विभाग फक्त निरोगी जीवनशैलीसाठी आहे; उपचारांसाठी डॉक्टरांचा सल्ला घ्या.", fontSize = 13.sp)
                         }
                     }
                 }
@@ -1389,10 +1432,9 @@ fun DoctorProWorkspace(
     val consultVal = consultFeeInput.toIntOrNull() ?: 0
     val grandTotalBill = consultVal + procSum
     val interactionWarning = detectDrugInteractionWarning(rxDrugs, allergies)
-    val aiSuggestion = getAiClinicalCoPilotSuggestion(chiefComplaints)
-    val aiSuggestedDiag = aiSuggestion.first
-    val aiSuggestedTests = aiSuggestion.second
-    val aiSuggestedDiet = aiSuggestion.third
+    val aiSuggestedDiag = suggestDiagnosisForComplaint(chiefComplaints)
+    val aiSuggestedTests = suggestTestsForComplaint(chiefComplaints)
+    val aiSuggestedDiet = suggestDietForComplaint(chiefComplaints)
 
     val totalRevenue = patientRecords.sumOf { it.totalBill }
 
@@ -1400,14 +1442,14 @@ fun DoctorProWorkspace(
         val medRows = rxDrugs.mapIndexed { i, d ->
             "<tr><td>${i + 1}</td><td><b>${d.name}</b></td><td>${d.dose}</td><td>${d.timing}</td><td>${d.duration}</td><td>${d.instruction}</td></tr>"
         }.joinToString("")
-        val procRows = selectedProcedures.joinToString("") { "<li>${it.title}: ₹${it.fee}</li>" }
+        val procRows = selectedProcedures.joinToString("") { "<li>${it.title}: Rs. ${it.fee}</li>" }
         return """
             <html><body style='font-family:sans-serif;padding:24px;'>
             <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;display:flex;justify-content:space-between;'>
               <div>
-                <h2 style='color:#0D5C46;margin:0;'>$clinicLogoBadge $docName ($docQualification)</h2>
+                <h2 style='color:#0D5C46;margin:0;'>[$clinicLogoBadge] $docName ($docQualification)</h2>
                 <p style='margin:2px 0;font-size:13px;'><b>Specialty:</b> $docSpecialty | <b>Reg. No:</b> $docRegNo</p>
-                <p style='margin:2px 0;font-size:13px;'><b>$clinicName ($clinicBranch)</b> — $clinicAddress | Ph: $clinicPhone</p>
+                <p style='margin:2px 0;font-size:13px;'><b>$clinicName ($clinicBranch)</b> - $clinicAddress | Ph: $clinicPhone</p>
                 <p style='margin:2px 0;font-size:11px;color:#333;'><b>OPD Timing:</b> $clinicTiming</p>
               </div>
               <div style='border:1px solid #0D5C46;padding:6px;border-radius:6px;text-align:center;font-size:10px;'>
@@ -1422,15 +1464,15 @@ fun DoctorProWorkspace(
               <b>Diagnosis (ICD-10):</b> $diagnosis
               ${if (labReportsNote.isNotBlank()) "<br/><b>Lab / Scan Reports:</b> $labReportsNote" else ""}
             </div>
-            <h3>℞ Prescription</h3>
+            <h3>Rx Prescription</h3>
             <table border='1' cellpadding='6' cellspacing='0' style='width:100%;border-collapse:collapse;font-size:13px;'>
               <tr style='background:#E8F5E9;'><th>#</th><th>Medicine</th><th>Dose</th><th>Timing</th><th>Days</th><th>Notes</th></tr>
               $medRows
             </table>
-            ${if (advisedTests.isNotBlank()) "<div style='margin-top:10px;background:#E3F2FD;padding:8px;border-left:4px solid #1565C0;font-size:12px;'><b>🔬 Advised Lab / Radiology Tests:</b> $advisedTests</div>" else ""}
+            ${if (advisedTests.isNotBlank()) "<div style='margin-top:10px;background:#E3F2FD;padding:8px;border-left:4px solid #1565C0;font-size:12px;'><b>Advised Lab / Radiology Tests:</b> $advisedTests</div>" else ""}
             ${if (pathyaDiet.isNotBlank()) "<div style='margin-top:10px;background:#FFFDE7;padding:8px;border-left:4px solid #FBC02D;font-size:12px;'><b>पथ्य-अपथ्य / Diet & Care Instructions:</b> $pathyaDiet</div>" else ""}
             <div style='margin-top:12px;border:1px solid #ccc;padding:10px;border-radius:6px;font-size:13px;'>
-              <b>Billing Receipt ($payStatus):</b> Consultation ₹$consultVal + Procedures ₹$procSum = <b>Total ₹$grandTotalBill</b>
+              <b>Billing Receipt ($payStatus):</b> Consultation Rs. $consultVal + Procedures Rs. $procSum = <b>Total Rs. $grandTotalBill</b>
               ${if (procRows.isNotEmpty()) "<ul>$procRows</ul>" else ""}
             </div>
             <p style='margin-top:10px;font-size:13px;color:#0D5C46;'><b>Follow-up:</b> $followUpDays</p>
@@ -1443,7 +1485,7 @@ fun DoctorProWorkspace(
         return """
             <html><body style='font-family:sans-serif;padding:30px;'>
             <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;'>
-              <h2 style='color:#0D5C46;margin:0;'>$clinicLogoBadge $docName ($docQualification)</h2>
+              <h2 style='color:#0D5C46;margin:0;'>[$clinicLogoBadge] $docName ($docQualification)</h2>
               <p style='margin:2px 0;font-size:13px;'><b>Reg. No:</b> $docRegNo | <b>$clinicName ($clinicBranch)</b>, $clinicAddress | Ph: $clinicPhone</p>
             </div>
             <h2 style='text-align:center;text-decoration:underline;margin-top:24px;color:#0D5C46;'>$certTitle</h2>
@@ -1460,26 +1502,26 @@ fun DoctorProWorkspace(
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("$clinicLogoBadge $docName", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
-                    Text("📍 $clinicBranch", fontSize = 11.sp, color = Color.DarkGray)
+                    Text("[$clinicLogoBadge] $docName", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(clinicBranch, fontSize = 11.sp, color = Color.DarkGray)
                 }
-                TextButton(onClick = onBack) { Text(if (isOwnerMode) "← Owner" else "← Logout") }
+                TextButton(onClick = onBack) { Text(if (isOwnerMode) "<- Owner" else "<- Logout") }
             }
 
             Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
                 Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Patients: ${patientRecords.size}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0D5C46))
                     Text("IPD Beds: ${hospitalBeds.count { it.isOccupied }}/${hospitalBeds.size}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1565C0))
-                    Text("Billing: ₹$totalRevenue", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1B5E20))
+                    Text("Billing: Rs. $totalRevenue", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1B5E20))
                 }
             }
 
             ScrollableTabRow(selectedTabIndex = workspaceTab, edgePadding = 0.dp) {
-                Tab(selected = workspaceTab == 0, onClick = { workspaceTab = 0 }, text = { Text("📄 Rx + AI Co-Pilot", fontSize = 12.sp) })
-                Tab(selected = workspaceTab == 1, onClick = { workspaceTab = 1 }, text = { Text("🎟️ Queue (${opdQueue.size})", fontSize = 12.sp) })
-                Tab(selected = workspaceTab == 2, onClick = { workspaceTab = 2 }, text = { Text("💊 Pharmacy & IPD", fontSize = 12.sp) })
-                Tab(selected = workspaceTab == 3, onClick = { workspaceTab = 3 }, text = { Text("⚙️ Branch & Templates", fontSize = 12.sp) })
-                Tab(selected = workspaceTab == 4, onClick = { workspaceTab = 4 }, text = { Text("📊 EMR & Audit", fontSize = 12.sp) })
+                Tab(selected = workspaceTab == 0, onClick = { workspaceTab = 0 }, text = { Text("Rx + AI Co-Pilot", fontSize = 12.sp) })
+                Tab(selected = workspaceTab == 1, onClick = { workspaceTab = 1 }, text = { Text("Queue (${opdQueue.size})", fontSize = 12.sp) })
+                Tab(selected = workspaceTab == 2, onClick = { workspaceTab = 2 }, text = { Text("Pharmacy & IPD", fontSize = 12.sp) })
+                Tab(selected = workspaceTab == 3, onClick = { workspaceTab = 3 }, text = { Text("Branch & Templates", fontSize = 12.sp) })
+                Tab(selected = workspaceTab == 4, onClick = { workspaceTab = 4 }, text = { Text("EMR & Audit", fontSize = 12.sp) })
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -1512,13 +1554,13 @@ fun DoctorProWorkspace(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                     modifier = Modifier.height(32.dp)
                                 ) {
-                                    Text("🖨️ Print / PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Print / PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
-                            HorizontalDivider(thickness = 2.dp, color = Color(0xFF0D5C46), modifier = Modifier.padding(vertical = 6.dp))
-                            Text("$clinicLogoBadge $docName ($docQualification)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                            Divider(thickness = 2.dp, color = Color(0xFF0D5C46), modifier = Modifier.padding(vertical = 6.dp))
+                            Text("[$clinicLogoBadge] $docName ($docQualification)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                             Text("$docSpecialty | Reg: $docRegNo", fontSize = 11.sp)
-                            Text("$clinicName ($clinicBranch) — $clinicAddress | Ph: $clinicPhone", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("$clinicName ($clinicBranch) - $clinicAddress | Ph: $clinicPhone", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             Text(clinicTiming, fontSize = 10.sp, color = Color.DarkGray)
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1533,12 +1575,12 @@ fun DoctorProWorkspace(
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("℞", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                            Text("Rx", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                             rxDrugs.forEachIndexed { idx, drug ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${idx + 1}. ${drug.name} — ${drug.dose} | ${drug.timing} | ${drug.duration}", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    Text("${idx + 1}. ${drug.name} - ${drug.dose} | ${drug.timing} | ${drug.duration}", fontSize = 12.sp, modifier = Modifier.weight(1f))
                                     TextButton(onClick = { rxDrugs.removeAt(idx) }, contentPadding = PaddingValues(0.dp)) {
-                                        Text("✕", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                        Text("X", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -1547,20 +1589,20 @@ fun DoctorProWorkspace(
                             }
                             if (advisedTests.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("🔬 Advised Tests: $advisedTests", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
+                                Text("Advised Tests: $advisedTests", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider()
+                            Divider(thickness = 1.dp)
                             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Bill ($payStatus): ₹$grandTotalBill", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
+                                Text("Bill ($payStatus): Rs. $grandTotalBill", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
                                 Text(digitalSignatureText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0D5C46))
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("📋 1-Tap Official Medical Certificates & Teleconsult:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    Text("1-Tap Official Medical Certificates & Teleconsult:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         OutlinedButton(
                             onClick = {
@@ -1570,7 +1612,7 @@ fun DoctorProWorkspace(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(2.dp)
                         ) {
-                            Text("✓ Fitness", fontSize = 10.sp)
+                            Text("Fitness", fontSize = 10.sp)
                         }
                         OutlinedButton(
                             onClick = {
@@ -1581,7 +1623,7 @@ fun DoctorProWorkspace(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(2.dp)
                         ) {
-                            Text("🛏️ Sick Leave", fontSize = 10.sp)
+                            Text("Sick Leave", fontSize = 10.sp)
                         }
                         OutlinedButton(
                             onClick = {
@@ -1592,26 +1634,26 @@ fun DoctorProWorkspace(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(2.dp)
                         ) {
-                            Text("🏥 Referral", fontSize = 10.sp)
+                            Text("Referral", fontSize = 10.sp)
                         }
                         OutlinedButton(
                             onClick = {
                                 val pt = patName.ifBlank { "Patient" }
                                 val linkMsg = "Namaste $pt, join your Video Consultation with *$docName ($clinicName)* here: $teleConsultUrl"
                                 onShareWhatsApp(patMobile, linkMsg)
-                                banner = "🎥 Video Consult Link sent on WhatsApp!"
+                                banner = "Video Consult Link sent on WhatsApp!"
                             },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(2.dp)
                         ) {
-                            Text("🎥 Video", fontSize = 10.sp)
+                            Text("Video", fontSize = 10.sp)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
                     when {
                         docSpecialty.equals("Dental", ignoreCase = true) -> {
-                            Text("🦷 Interactive FDI 32-Teeth Dental Chart:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                            Text("Interactive FDI 32-Teeth Dental Chart:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 listOf("18", "16", "14", "11", "21", "24", "26", "28").forEach { tNo ->
                                     AssistChip(onClick = { specialtyNote = "Upper Tooth #$tNo (FDI)" }, label = { Text(tNo, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
@@ -1624,7 +1666,7 @@ fun DoctorProWorkspace(
                             }
                         }
                         docSpecialty.equals("Ayurveda", ignoreCase = true) -> {
-                            Text("🌿 प्रकृती, अग्नि व पंचकर्म परीक्षक (Ayurveda):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("प्रकृती, अग्नि व पंचकर्म परीक्षक (Ayurveda):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf("वात-पित्त प्रकृती", "पित्त-कफ प्रकृती", "वात-कफ प्रकृती", "पंचकर्म: बस्ती/विरेचन").forEach { pk ->
                                     AssistChip(onClick = { specialtyNote = pk }, label = { Text(pk.take(10), fontSize = 10.sp) }, modifier = Modifier.weight(1f))
@@ -1632,7 +1674,7 @@ fun DoctorProWorkspace(
                             }
                         }
                         docSpecialty.equals("Homeopathy", ignoreCase = true) -> {
-                            Text("💧 Homeopathy Potency Quick-Select:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                            Text("Homeopathy Potency Quick-Select:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf("Potency 30C", "Potency 200C", "Potency 1M", "Mother Tincture Q").forEach { pot ->
                                     AssistChip(onClick = { specialtyNote = pot }, label = { Text(pot, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
@@ -1640,7 +1682,7 @@ fun DoctorProWorkspace(
                             }
                         }
                         else -> {
-                            Text("⚠️ Quick Drug Allergy Alert Tag:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                            Text("Quick Drug Allergy Alert Tag:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf("No Known Allergy", "Penicillin Allergy", "Sulfa Allergy", "NSAID Allergy").forEach { al ->
                                     AssistChip(onClick = { allergies = al }, label = { Text(al.take(11), fontSize = 10.sp) }, modifier = Modifier.weight(1f))
@@ -1659,7 +1701,7 @@ fun DoctorProWorkspace(
                                         diagnosis = tpl.defaultDiagnosis
                                         rxDrugs.clear()
                                         rxDrugs.addAll(tpl.drugs)
-                                        banner = "✓ Applied Template: ${tpl.templateName}"
+                                        banner = "Applied Template: ${tpl.templateName}"
                                     },
                                     modifier = Modifier.weight(1f),
                                     label = { Text(tpl.templateName.take(18), fontSize = 11.sp, maxLines = 1) }
@@ -1684,7 +1726,7 @@ fun DoctorProWorkspace(
                         OutlinedTextField(value = weightVal, onValueChange = { weightVal = it }, label = { Text("Wt (kg)") }, modifier = Modifier.weight(1f), singleLine = true)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(value = chiefComplaints, onValueChange = { chiefComplaints = it }, label = { Text("🎙️ Chief Complaints (Fever, Acidity, Sugar, BP, Joint Pain...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = chiefComplaints, onValueChange = { chiefComplaints = it }, label = { Text("Chief Complaints (Fever, Acidity, Sugar, BP, Joint Pain...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 
                     if (aiSuggestedDiag.isNotEmpty() && diagnosis != aiSuggestedDiag) {
                         Card(
@@ -1693,7 +1735,7 @@ fun DoctorProWorkspace(
                         ) {
                             Row(modifier = Modifier.padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("🤖 AI Co-Pilot (Diagnosis + Diet + Lab):", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF1565C0))
+                                    Text("AI Co-Pilot (Diagnosis + Diet + Lab):", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF1565C0))
                                     Text(aiSuggestedDiag, fontSize = 11.sp)
                                 }
                                 Button(
@@ -1717,13 +1759,13 @@ fun DoctorProWorkspace(
                     if (matchedDiag.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                             matchedDiag.forEach { dSug ->
-                                AssistChip(onClick = { diagnosis = dSug }, label = { Text("✨ $dSug", fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
+                                AssistChip(onClick = { diagnosis = dSug }, label = { Text(dSug, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("🔬 Quick Lab / Scan Order (1-Tap Add):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text("Quick Lab / Scan Order (1-Tap Add):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("CBC", "Thyroid", "HbA1c", "Lipid", "X-Ray").forEach { tst ->
                             AssistChip(
@@ -1756,7 +1798,7 @@ fun DoctorProWorkspace(
                     if (matchedMeds.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                             matchedMeds.forEach { mSug ->
-                                AssistChip(onClick = { medName = mSug }, label = { Text("💊 $mSug", fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
+                                AssistChip(onClick = { medName = mSug }, label = { Text(mSug, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -1781,7 +1823,7 @@ fun DoctorProWorkspace(
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("Fee & Procedures Billing:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = consultFeeInput, onValueChange = { consultFeeInput = it.filter { c -> c.isDigit() } }, label = { Text("Consult Fee (₹)") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = consultFeeInput, onValueChange = { consultFeeInput = it.filter { c -> c.isDigit() } }, label = { Text("Consult Fee (Rs.)") }, modifier = Modifier.weight(1f), singleLine = true)
                         FilterChip(selected = payStatus == "Paid", onClick = { payStatus = "Paid" }, label = { Text("Paid") })
                         FilterChip(selected = payStatus == "Pending", onClick = { payStatus = "Pending" }, label = { Text("Pending") })
                     }
@@ -1789,7 +1831,7 @@ fun DoctorProWorkspace(
                         val checked = selectedProcedures.contains(proc)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = checked, onCheckedChange = { if (it) selectedProcedures.add(proc) else selectedProcedures.remove(proc) })
-                            Text("${proc.title} — ₹${proc.fee}", fontSize = 13.sp)
+                            Text("${proc.title} - Rs. ${proc.fee}", fontSize = 13.sp)
                         }
                     }
 
@@ -1825,22 +1867,22 @@ fun DoctorProWorkspace(
                                     patientRecords.add(0, rec)
                                     onRecordSaved()
                                     val testLine = if (advisedTests.isNotBlank()) "\nTests: $advisedTests" else ""
-                                    val waMsg = "*$clinicLogoBadge $docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis$testLine\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nBill ($payStatus): ₹$grandTotalBill"
+                                    val waMsg = "*$docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis$testLine\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nBill ($payStatus): Rs. $grandTotalBill"
                                     onShareWhatsApp(patMobile, waMsg)
-                                    banner = "✅ EMR Saved & Shared! Total Bill: ₹$grandTotalBill"
+                                    banner = "EMR Saved & Shared! Total Bill: Rs. $grandTotalBill"
                                 } else {
                                     banner = "Please enter Patient Name first."
                                 }
                             },
                             modifier = Modifier.weight(1f).height(48.dp)
                         ) {
-                            Text("💾 Save & WhatsApp", fontSize = 12.sp)
+                            Text("Save & WhatsApp", fontSize = 12.sp)
                         }
                         OutlinedButton(
                             onClick = { onPrintHtml(buildLetterheadHtml()) },
                             modifier = Modifier.weight(1f).height(48.dp)
                         ) {
-                            Text("🖨️ Print Letterhead", fontSize = 12.sp)
+                            Text("Print Letterhead", fontSize = 12.sp)
                         }
                     }
                     if (banner.isNotEmpty()) {
@@ -1882,7 +1924,7 @@ fun DoctorProWorkspace(
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Token #${token.tokenNo} — ${token.patientName} (${token.ageSex})", fontWeight = FontWeight.Bold)
+                                Text("Token #${token.tokenNo} - ${token.patientName} (${token.ageSex})", fontWeight = FontWeight.Bold)
                                 Text("Mobile: ${token.mobile} | ${token.visitType}", fontSize = 12.sp)
                             }
                             Button(onClick = {
@@ -1892,7 +1934,7 @@ fun DoctorProWorkspace(
                                 patAgeSex = token.ageSex
                                 workspaceTab = 0
                             }) {
-                                Text("Consult →", fontSize = 12.sp)
+                                Text("Consult ->", fontSize = 12.sp)
                             }
                         }
                     }
@@ -1905,13 +1947,13 @@ fun DoctorProWorkspace(
                 var newDrugMrp by remember { mutableStateOf("") }
 
                 item {
-                    Text("💊 Clinic Pharmacy Stock & Low-Stock Alerts:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                    Text("Clinic Pharmacy Stock & Low-Stock Alerts:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(value = newDrugName, onValueChange = { newDrugName = it }, label = { Text("Medicine Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = newDrugQty, onValueChange = { newDrugQty = it.filter { c -> c.isDigit() } }, label = { Text("Qty") }, modifier = Modifier.weight(1f), singleLine = true)
-                        OutlinedTextField(value = newDrugMrp, onValueChange = { newDrugMrp = it.filter { c -> c.isDigit() } }, label = { Text("MRP (₹)") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = newDrugMrp, onValueChange = { newDrugMrp = it.filter { c -> c.isDigit() } }, label = { Text("MRP (Rs.)") }, modifier = Modifier.weight(1f), singleLine = true)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Button(
@@ -1939,7 +1981,7 @@ fun DoctorProWorkspace(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.drugName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 Text(
-                                    "Stock: ${item.stockQty} units | MRP: ₹${item.mrp} ${if (isLow) "⚠️ LOW STOCK!" else ""}",
+                                    "Stock: ${item.stockQty} units | MRP: Rs. ${item.mrp} ${if (isLow) "LOW STOCK!" else ""}",
                                     fontSize = 11.sp,
                                     color = if (isLow) MaterialTheme.colorScheme.error else Color.DarkGray,
                                     fontWeight = if (isLow) FontWeight.Bold else FontWeight.Normal
@@ -1953,14 +1995,14 @@ fun DoctorProWorkspace(
                 }
                 item {
                     Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider()
+                    Divider(thickness = 1.dp)
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("🛏️ IPD Hospital Ward Status:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text("IPD Hospital Ward Status:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.secondary)
                 }
                 items(hospitalBeds) { bed ->
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Column(modifier = Modifier.padding(10.dp)) {
-                            Text("${bed.bedId} (${bed.wardType}) — ₹${bed.dailyCharge}/day", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("${bed.bedId} (${bed.wardType}) - Rs. ${bed.dailyCharge}/day", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text(if (bed.isOccupied) "Patient: ${bed.patientName} (${bed.daysAdmitted} Days)" else "Available for Admission", fontSize = 12.sp, color = if (bed.isOccupied) Color(0xFFE65100) else Color(0xFF1B5E20))
                         }
                     }
@@ -1977,19 +2019,19 @@ fun DoctorProWorkspace(
                     Text("1. Multi-Branch Switcher, Logo Emblem & Signature:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Main Branch — Nagpur", "Branch 2 — Pune", "Branch 3 — Mumbai").forEach { br ->
+                        listOf("Main Branch - Nagpur", "Branch 2 - Pune", "Branch 3 - Mumbai").forEach { br ->
                             FilterChip(
                                 selected = clinicBranch == br,
                                 onClick = { onClinicBranchChange(br) },
-                                label = { Text(br.substringAfter("— "), fontSize = 11.sp) },
+                                label = { Text(br.substringAfter("- "), fontSize = 11.sp) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("⚕️", "🏥", "🌿", "🦷", "💧").forEach { badge ->
-                            FilterChip(selected = clinicLogoBadge == badge, onClick = { onClinicLogoBadgeChange(badge) }, label = { Text(badge, fontSize = 16.sp) })
+                        listOf("Rx", "MD", "AY", "DN", "HM").forEach { badge ->
+                            FilterChip(selected = clinicLogoBadge == badge, onClick = { onClinicLogoBadgeChange(badge) }, label = { Text(badge, fontSize = 12.sp) })
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -2018,15 +2060,15 @@ fun DoctorProWorkspace(
                     OutlinedTextField(value = receptionPin, onValueChange = { if (it.length <= 4) onReceptionPinChange(it) }, label = { Text("Receptionist Login PIN") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider()
+                    Divider(thickness = 1.dp)
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text("2. Custom Consultation Fee & Procedures:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    OutlinedTextField(value = defaultConsultFee, onValueChange = { onConsultFeeChange(it); consultFeeInput = it }, label = { Text("Default Consultation Fee (₹)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = defaultConsultFee, onValueChange = { onConsultFeeChange(it); consultFeeInput = it }, label = { Text("Default Consultation Fee (Rs.)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = newProcName, onValueChange = { newProcName = it }, label = { Text("Procedure Name") }, modifier = Modifier.weight(2f), singleLine = true)
-                        OutlinedTextField(value = newProcFee, onValueChange = { newProcFee = it.filter { c -> c.isDigit() } }, label = { Text("Fee (₹)") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = newProcFee, onValueChange = { newProcFee = it.filter { c -> c.isDigit() } }, label = { Text("Fee (Rs.)") }, modifier = Modifier.weight(1f), singleLine = true)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Button(
@@ -2043,7 +2085,7 @@ fun DoctorProWorkspace(
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider()
+                    Divider(thickness = 1.dp)
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text("3. Save Current Rx as Custom Template:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -2056,12 +2098,12 @@ fun DoctorProWorkspace(
                             if (newTplName.isNotBlank() && rxDrugs.isNotEmpty()) {
                                 templates.add(0, ProRxTemplate(newTplName.trim(), docSpecialty, newTplDiag.ifBlank { diagnosis }, rxDrugs.toList()))
                                 newTplName = ""; newTplDiag = ""
-                                banner = "✅ Custom Template Saved!"
+                                banner = "Custom Template Saved!"
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("⭐ Save Reusable Custom Template")
+                        Text("Save Reusable Custom Template")
                     }
                 }
             }
@@ -2071,13 +2113,13 @@ fun DoctorProWorkspace(
                     val paidSum = patientRecords.filter { it.paymentStatus == "Paid" }.sumOf { it.totalBill }
                     val pendingSum = patientRecords.filter { it.paymentStatus != "Paid" }.sumOf { it.totalBill }
 
-                    Text("📊 Daily Financial Audit & Patient EMR History:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Daily Financial Audit & Patient EMR History:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text("💰 Financial Summary ($clinicBranch):", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
-                            Text("• Total Consultations: ${patientRecords.size} | Paid Collection: ₹$paidSum | Pending Dues: ₹$pendingSum", fontSize = 12.sp)
+                            Text("Financial Summary ($clinicBranch):", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
+                            Text("- Total Consultations: ${patientRecords.size} | Paid Collection: Rs. $paidSum | Pending Dues: Rs. $pendingSum", fontSize = 12.sp)
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -2085,7 +2127,7 @@ fun DoctorProWorkspace(
                     OutlinedTextField(
                         value = emrSearchQuery,
                         onValueChange = { emrSearchQuery = it },
-                        label = { Text("🔍 Instant Search Patient by Name / Mobile / ABHA...") },
+                        label = { Text("Instant Search Patient by Name / Mobile / ABHA...") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -2095,11 +2137,11 @@ fun DoctorProWorkspace(
                         onClick = {
                             val payload = getBackupString()
                             onExportBackup(payload)
-                            banner = "☁️ Full Encrypted Backup Exported for Gmail / Apple / Laptop!"
+                            banner = "Full Encrypted Backup Exported for Gmail / Apple / Laptop!"
                         },
                         modifier = Modifier.fillMaxWidth().height(46.dp)
                     ) {
-                        Text("☁️ Export Full Backup (Gmail / Apple / Laptop)")
+                        Text("Export Full Backup (Gmail / Apple / Laptop)")
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -2115,14 +2157,14 @@ fun DoctorProWorkspace(
                         onClick = {
                             if (onRestoreBackupString(restorePasteBox.trim())) {
                                 restorePasteBox = ""
-                                banner = "✅ All Clinic Data & Patient Records Restored Successfully!"
+                                banner = "All Clinic Data & Patient Records Restored Successfully!"
                             } else {
                                 banner = "Invalid backup code format."
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("📥 Restore Data from Backup")
+                        Text("Restore Data from Backup")
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                 }
@@ -2136,14 +2178,14 @@ fun DoctorProWorkspace(
                 items(filteredRecords) { rec ->
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text("${rec.patientName} (${rec.date}) — Bill: ₹${rec.totalBill} [${rec.paymentStatus}]", fontWeight = FontWeight.Bold)
-                            Text("📊 Vitals Trend: BP ${rec.bp} | Sugar ${rec.sugar} | Wt ${rec.weight}", fontSize = 12.sp, color = Color(0xFF1565C0), fontWeight = FontWeight.SemiBold)
+                            Text("${rec.patientName} (${rec.date}) - Bill: Rs. ${rec.totalBill} [${rec.paymentStatus}]", fontWeight = FontWeight.Bold)
+                            Text("Vitals Trend: BP ${rec.bp} | Sugar ${rec.sugar} | Wt ${rec.weight}", fontSize = 12.sp, color = Color(0xFF1565C0), fontWeight = FontWeight.SemiBold)
                             Text("Diagnosis: ${rec.diagnosis}", fontSize = 12.sp)
                             if (rec.advisedTests.isNotBlank()) {
-                                Text("🔬 Advised Tests: ${rec.advisedTests}", fontSize = 12.sp, color = Color(0xFF1565C0))
+                                Text("Advised Tests: ${rec.advisedTests}", fontSize = 12.sp, color = Color(0xFF1565C0))
                             }
                             if (rec.labReportsNote.isNotBlank()) {
-                                Text("🧪 Reports: ${rec.labReportsNote}", fontSize = 12.sp, color = Color(0xFF0D5C46))
+                                Text("Reports: ${rec.labReportsNote}", fontSize = 12.sp, color = Color(0xFF0D5C46))
                             }
                             Text("Rx: ${rec.medicines.joinToString { it.name }}", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -2163,11 +2205,11 @@ fun DoctorProWorkspace(
                                         rxDrugs.clear()
                                         rxDrugs.addAll(rec.medicines)
                                         workspaceTab = 0
-                                        banner = "🔄 Repeated Rx & Vitals loaded on Letterhead!"
+                                        banner = "Repeated Rx & Vitals loaded on Letterhead!"
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                 ) {
-                                    Text("🔄 Repeat Rx", fontSize = 11.sp)
+                                    Text("Repeat Rx", fontSize = 11.sp)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -2176,7 +2218,7 @@ fun DoctorProWorkspace(
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                 ) {
-                                    Text("📲 Follow-up Reminder", fontSize = 11.sp)
+                                    Text("Follow-up Reminder", fontSize = 11.sp)
                                 }
                             }
                         }
@@ -2216,18 +2258,18 @@ fun HospitalAndLabOnboardingScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Hospital & Pathology Lab Portal", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                TextButton(onClick = onBack) { Text("← Back") }
+                TextButton(onClick = onBack) { Text("<- Back") }
             }
             TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0; msg = "" }, text = { Text("🏥 Hospital Listing") })
-                Tab(selected = tab == 1, onClick = { tab = 1; msg = "" }, text = { Text("🔬 Pathology Lab") })
+                Tab(selected = tab == 0, onClick = { tab = 0; msg = "" }, text = { Text("Hospital Listing") })
+                Tab(selected = tab == 1, onClick = { tab = 1; msg = "" }, text = { Text("Pathology Lab") })
             }
             Spacer(modifier = Modifier.height(12.dp))
 
             if (tab == 0) {
                 Text(
-                    if (isFreeLaunchMode) "🏥 Hospital Free Listing & OPD Token Portal (₹0 - Free Launch):"
-                    else "Hospital Subscription (₹1,999/Month):",
+                    if (isFreeLaunchMode) "Hospital Free Listing & OPD Token Portal (Rs. 0 - Free Launch):"
+                    else "Hospital Subscription (Rs. 1,999/Month):",
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.primary
@@ -2246,7 +2288,7 @@ fun HospitalAndLabOnboardingScreen(
                         if (hName.isNotBlank() && hCity.isNotBlank()) {
                             hospitals.add(0, SubscribedHospital(hName, hCity, hSpec, hPhone, "9 AM - 9 PM", 1))
                             hName = ""; hCity = ""; hSpec = ""; hPhone = ""
-                            msg = "✅ Hospital Listed Live for Patients (Free Launch)!"
+                            msg = "Hospital Listed Live for Patients (Free Launch)!"
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -2255,8 +2297,8 @@ fun HospitalAndLabOnboardingScreen(
                 }
             } else {
                 Text(
-                    if (isFreeLaunchMode) "🔬 Pathology Lab Free Listing & Rate Card (₹0 - Free Launch):"
-                    else "Pathology Lab Subscription (₹999/Month):",
+                    if (isFreeLaunchMode) "Pathology Lab Free Listing & Rate Card (Rs. 0 - Free Launch):"
+                    else "Pathology Lab Subscription (Rs. 999/Month):",
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.primary
@@ -2270,7 +2312,7 @@ fun HospitalAndLabOnboardingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = tName, onValueChange = { tName = it }, label = { Text("Test Name") }, modifier = Modifier.weight(2f), singleLine = true)
-                    OutlinedTextField(value = tPrice, onValueChange = { tPrice = it.filter { c -> c.isDigit() } }, label = { Text("Rate (₹)") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = tPrice, onValueChange = { tPrice = it.filter { c -> c.isDigit() } }, label = { Text("Rate (Rs.)") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedButton(
@@ -2293,7 +2335,7 @@ fun HospitalAndLabOnboardingScreen(
                             labs.add(0, SubscribedPathologyLab(lName, lCity, lPhone, true, finalTests))
                             draftTests.clear()
                             lName = ""; lCity = ""; lPhone = ""
-                            msg = "✅ Pathology Lab & Price List Live (Free Launch)!"
+                            msg = "Pathology Lab & Price List Live (Free Launch)!"
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -2333,8 +2375,8 @@ fun OwnerMasterScreen(
         item {
             LanguageSwitcherBar(lang = lang, onSelect = onLangChange)
             Spacer(modifier = Modifier.height(12.dp))
-            Text("⚕️ AyuMitra Pro — Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("Secret Code 976350 Verified • Zero-Lag Engine V10", fontSize = 12.sp)
+            Text("AyuMitra Pro - Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("Secret Code 976350 Verified • Zero-Lag Engine V11", fontSize = 12.sp)
             Spacer(modifier = Modifier.height(12.dp))
 
             Card(
@@ -2348,7 +2390,7 @@ fun OwnerMasterScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (isFreeLaunchMode) "🎉 App Status: 100% FREE LAUNCH" else "💳 App Status: PAID SUBSCRIPTION",
+                            if (isFreeLaunchMode) "App Status: 100% FREE LAUNCH" else "App Status: PAID SUBSCRIPTION",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = Color(0xFF0D5C46)
@@ -2361,33 +2403,33 @@ fun OwnerMasterScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onOpenDoctor, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Text("👨‍⚕️ Doctor Pro Cabin Workspace (AI Co-Pilot)")
+                Text("Doctor Pro Cabin Workspace (AI Co-Pilot)")
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(onClick = onOpenReception, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text("🛎️ Reception & IPD Discharge Desk")
+                Text("Reception & IPD Discharge Desk")
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(onClick = onOpenTvDisplay, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text("📺 Waiting Room Smart TV Display")
+                Text("Waiting Room Smart TV Display")
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(onClick = onOpenPatient, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text("🏥 Patient Portal (Hospitals, Labs & ABHA)")
+                Text("Patient Portal (Hospitals, Labs & ABHA)")
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(onClick = onOpenHospitalLab, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text("🔬 Manage Listed Hospitals & Labs")
+                Text("Manage Listed Hospitals & Labs")
             }
             Spacer(modifier = Modifier.height(16.dp))
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Live Platform Analytics:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("• Listed Hospitals: $hospitalCount (${if (isFreeLaunchMode) "Free" else "₹1,999/mo"})")
-                    Text("• IPD Beds Occupied: $occupiedBeds / $totalBeds")
-                    Text("• Listed Pathology Labs: $labCount (${if (isFreeLaunchMode) "Free" else "₹999/mo"})")
-                    Text("• Active Doctor Workspaces: $docCount (${if (isFreeLaunchMode) "Free" else "₹499/mo"})")
-                    Text("• Saved Patient EMRs: $rxCount (Clinic Billing: ₹$totalRevenue)")
+                    Text("- Listed Hospitals: $hospitalCount (${if (isFreeLaunchMode) "Free" else "Rs. 1,999/mo"})")
+                    Text("- IPD Beds Occupied: $occupiedBeds / $totalBeds")
+                    Text("- Listed Pathology Labs: $labCount (${if (isFreeLaunchMode) "Free" else "Rs. 999/mo"})")
+                    Text("- Active Doctor Workspaces: $docCount (${if (isFreeLaunchMode) "Free" else "Rs. 499/mo"})")
+                    Text("- Saved Patient EMRs: $rxCount (Clinic Billing: Rs. $totalRevenue)")
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
