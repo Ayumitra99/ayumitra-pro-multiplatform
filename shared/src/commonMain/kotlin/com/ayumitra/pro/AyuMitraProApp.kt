@@ -58,6 +58,7 @@ data class ProPatientRecord(
     val allergies: String,
     val specialtyNote: String,
     val diagnosis: String,
+    val advisedTests: String,
     val labReportsNote: String,
     val pathyaDiet: String,
     val medicines: List<ProMedicineItem>,
@@ -95,6 +96,22 @@ private fun t(lang: String, mr: String, hi: String, en: String): String = when (
     "mr" -> mr
     "hi" -> hi
     else -> en
+}
+
+private fun detectDrugInteractionWarning(drugs: List<ProMedicineItem>, allergies: String): String {
+    val names = drugs.map { it.name.lowercase() }
+    val allg = allergies.lowercase()
+    if (allg.contains("penicillin") && names.any { it.contains("amoxicillin") || it.contains("ampicillin") || it.contains("clavulanic") }) {
+        return "🚨 ALLERGY ALERT: Patient has Penicillin Allergy! Avoid Amoxicillin/Clavulanic Acid."
+    }
+    if (allg.contains("nsaid") && names.any { it.contains("aceclofenac") || it.contains("ibuprofen") || it.contains("diclofenac") }) {
+        return "🚨 ALLERGY ALERT: Patient has NSAID Allergy! Avoid Aceclofenac/Ibuprofen."
+    }
+    val nsaidCount = names.count { it.contains("aceclofenac") || it.contains("ibuprofen") || it.contains("diclofenac") || it.contains("aspirin") }
+    if (nsaidCount >= 2) {
+        return "⚠️ INTERACTION WARNING: Multiple NSAIDs prescribed together. High risk of GI bleeding/acidity."
+    }
+    return ""
 }
 
 @Composable
@@ -230,13 +247,13 @@ fun AyuMitraProApp(
         val header = listOf(docName, docSpecialty, docQualification, docRegNo, clinicName, clinicAddress, clinicPhone, clinicTiming, clinicLogoBadge, digitalSignatureText, upiPaymentId, defaultConsultFee, receptionPin, isFreeLaunchMode.toString()).joinToString("||")
         val recs = patientRecords.joinToString(";;") { r ->
             val medsStr = r.medicines.joinToString("~") { m -> "${m.name}^${m.dose}^${m.timing}^${m.duration}^${m.instruction}" }
-            listOf(r.id, r.date, r.patientName, r.mobile, r.ageSex, r.bp, r.sugar, r.weight, r.allergies, r.specialtyNote, r.diagnosis, r.labReportsNote, r.pathyaDiet, medsStr, r.consultationFee.toString(), r.totalBill.toString(), r.paymentStatus, r.followUpDays).joinToString("|")
+            listOf(r.id, r.date, r.patientName, r.mobile, r.ageSex, r.bp, r.sugar, r.weight, r.allergies, r.specialtyNote, r.diagnosis, r.advisedTests, r.labReportsNote, r.pathyaDiet, medsStr, r.consultationFee.toString(), r.totalBill.toString(), r.paymentStatus, r.followUpDays).joinToString("|")
         }
-        return "AYUPRO_V3##$header##$recs"
+        return "AYUPRO_V4##$header##$recs"
     }
 
     fun restoreFromVault(raw: String): Boolean {
-        if (!raw.startsWith("AYUPRO_V3##")) return false
+        if (!raw.startsWith("AYUPRO_V4##") && !raw.startsWith("AYUPRO_V3##")) return false
         return try {
             val parts = raw.split("##")
             val h = parts[1].split("||")
@@ -251,8 +268,8 @@ fun AyuMitraProApp(
                 patientRecords.clear()
                 parts[2].split(";;").forEach { row ->
                     val f = row.split("|")
-                    if (f.size >= 18) {
-                        val meds = if (f[13].isBlank()) emptyList() else f[13].split("~").map { m ->
+                    if (f.size >= 19) {
+                        val meds = if (f[14].isBlank()) emptyList() else f[14].split("~").map { m ->
                             val mp = m.split("^")
                             ProMedicineItem(mp.getOrElse(0) { "" }, mp.getOrElse(1) { "" }, mp.getOrElse(2) { "" }, mp.getOrElse(3) { "" }, mp.getOrElse(4) { "" })
                         }
@@ -260,9 +277,9 @@ fun AyuMitraProApp(
                             ProPatientRecord(
                                 id = f[0], date = f[1], patientName = f[2], mobile = f[3], ageSex = f[4],
                                 bp = f[5], sugar = f[6], weight = f[7], allergies = f[8], specialtyNote = f[9],
-                                diagnosis = f[10], labReportsNote = f[11], pathyaDiet = f[12], medicines = meds,
-                                procedures = emptyList(), consultationFee = f[14].toIntOrNull() ?: 0,
-                                totalBill = f[15].toIntOrNull() ?: 0, paymentStatus = f[16], followUpDays = f[17]
+                                diagnosis = f[10], advisedTests = f[11], labReportsNote = f[12], pathyaDiet = f[13],
+                                medicines = meds, procedures = emptyList(), consultationFee = f[15].toIntOrNull() ?: 0,
+                                totalBill = f[16].toIntOrNull() ?: 0, paymentStatus = f[17], followUpDays = f[18]
                             )
                         )
                     }
@@ -434,7 +451,7 @@ fun AyuMitraProApp(
                                 lang,
                                 "सर्व पॅथी डॉक्टर्स (Allopathy, Ayurveda, Dental, Homeo) • हॉस्पिटल्स • पॅथॉलॉजी लॅब्स",
                                 "सभी पैथी डॉक्टर्स (Allopathy, Ayurveda, Dental, Homeo) • हॉस्पिटल • पैथोलॉजी लैब",
-                                "All-Specialty Clinical OS • Hospitals • Pathology Labs • Healthy Lifestyle"
+                                "Global Clinical OS • Hospitals • Pathology Labs • Healthy Lifestyle"
                             ),
                             fontSize = 12.sp,
                             color = Color.DarkGray
@@ -913,6 +930,7 @@ fun DoctorProWorkspace(
     var allergies by remember { mutableStateOf("None") }
     var specialtyNote by remember { mutableStateOf("") }
     var diagnosis by remember { mutableStateOf("") }
+    var advisedTests by remember { mutableStateOf("") }
     var labReportsNote by remember { mutableStateOf("") }
     var pathyaDiet by remember { mutableStateOf("गरम पाणी पिणे, हलका सात्त्विक आहार, तिखट-तेलकट टाळणे.") }
     var followUpDays by remember { mutableStateOf("After 5 Days") }
@@ -948,10 +966,12 @@ fun DoctorProWorkspace(
 
     var banner by remember { mutableStateOf("") }
     var restorePasteBox by remember { mutableStateOf("") }
+    var emrSearchQuery by remember { mutableStateOf("") }
 
     val procSum = selectedProcedures.sumOf { it.fee }
     val consultVal = consultFeeInput.toIntOrNull() ?: 0
     val grandTotalBill = consultVal + procSum
+    val interactionWarning = detectDrugInteractionWarning(rxDrugs, allergies)
 
     val totalRevenue = patientRecords.sumOf { it.totalBill }
     val paidRevenue = patientRecords.filter { it.paymentStatus == "Paid" }.sumOf { it.totalBill }
@@ -986,6 +1006,7 @@ fun DoctorProWorkspace(
               <tr style='background:#E8F5E9;'><th>#</th><th>Medicine</th><th>Dose</th><th>Timing</th><th>Days</th><th>Notes</th></tr>
               $medRows
             </table>
+            ${if (advisedTests.isNotBlank()) "<div style='margin-top:10px;background:#E3F2FD;padding:8px;border-left:4px solid #1565C0;font-size:12px;'><b>🔬 Advised Lab / Radiology Tests:</b> $advisedTests</div>" else ""}
             ${if (pathyaDiet.isNotBlank()) "<div style='margin-top:10px;background:#FFFDE7;padding:8px;border-left:4px solid #FBC02D;font-size:12px;'><b>पथ्य-अपथ्य / Diet & Care Instructions:</b> $pathyaDiet</div>" else ""}
             <div style='margin-top:12px;border:1px solid #ccc;padding:10px;border-radius:6px;font-size:13px;'>
               <b>Billing Receipt ($payStatus):</b> Consultation ₹$consultVal + Procedures ₹$procSum = <b>Total ₹$grandTotalBill</b>
@@ -1025,6 +1046,16 @@ fun DoctorProWorkspace(
 
         when (workspaceTab) {
             0 -> {
+                if (interactionWarning.isNotEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                    ) {
+                        Text(interactionWarning, modifier = Modifier.padding(10.dp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = Color(0xFFFFFDF8),
@@ -1072,6 +1103,10 @@ fun DoctorProWorkspace(
                         if (rxDrugs.isEmpty()) {
                             Text("Select a 1-Tap Template or add medicine below...", fontSize = 11.sp, color = Color.Gray)
                         }
+                        if (advisedTests.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("🔬 Advised Tests: $advisedTests", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
                         HorizontalDivider()
@@ -1085,26 +1120,23 @@ fun DoctorProWorkspace(
                 Spacer(modifier = Modifier.height(10.dp))
                 when {
                     docSpecialty.equals("Dental", ignoreCase = true) -> {
-                        Text("🦷 Dental Tooth Chart Quick-Picker (FDI):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("Tooth #16 (Upper R)", "Tooth #26 (Upper L)", "Tooth #36 (Lower L)", "Tooth #46 (Lower R)").forEach { tooth ->
-                                AssistChip(
-                                    onClick = { specialtyNote = "$tooth — RCT / Extraction" },
-                                    label = { Text(tooth.take(9), fontSize = 10.sp) },
-                                    modifier = Modifier.weight(1f)
-                                )
+                        Text("🦷 Interactive FDI 32-Teeth Dental Chart:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            listOf("18", "16", "14", "11", "21", "24", "26", "28").forEach { tNo ->
+                                AssistChip(onClick = { specialtyNote = "Upper Tooth #$tNo (FDI)" }, label = { Text(tNo, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            listOf("48", "46", "44", "41", "31", "34", "36", "38").forEach { tNo ->
+                                AssistChip(onClick = { specialtyNote = "Lower Tooth #$tNo (FDI)" }, label = { Text(tNo, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
                     docSpecialty.equals("Ayurveda", ignoreCase = true) -> {
-                        Text("🌿 प्रकृती व नाडी परीक्षक (Ayurveda Prakriti):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        Text("🌿 प्रकृती, अग्नि व पंचकर्म परीक्षक (Ayurveda):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("वात-पित्त प्रकृती", "पित्त-कफ प्रकृती", "वात-कफ प्रकृती", "अग्नि: मंदाग्नि").forEach { pk ->
-                                AssistChip(
-                                    onClick = { specialtyNote = pk },
-                                    label = { Text(pk.take(10), fontSize = 10.sp) },
-                                    modifier = Modifier.weight(1f)
-                                )
+                            listOf("वात-पित्त प्रकृती", "पित्त-कफ प्रकृती", "वात-कफ प्रकृती", "पंचकर्म: बस्ती/विरेचन").forEach { pk ->
+                                AssistChip(onClick = { specialtyNote = pk }, label = { Text(pk.take(10), fontSize = 10.sp) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -1112,11 +1144,7 @@ fun DoctorProWorkspace(
                         Text("💧 Homeopathy Potency Quick-Select:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf("Potency 30C", "Potency 200C", "Potency 1M", "Mother Tincture Q").forEach { pot ->
-                                AssistChip(
-                                    onClick = { specialtyNote = pot },
-                                    label = { Text(pot, fontSize = 10.sp) },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                AssistChip(onClick = { specialtyNote = pot }, label = { Text(pot, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -1124,11 +1152,7 @@ fun DoctorProWorkspace(
                         Text("⚠️ Quick Drug Allergy Alert Tag:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf("No Known Allergy", "Penicillin Allergy", "Sulfa Allergy", "NSAID Allergy").forEach { al ->
-                                AssistChip(
-                                    onClick = { allergies = al },
-                                    label = { Text(al.take(11), fontSize = 10.sp) },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                AssistChip(onClick = { allergies = al }, label = { Text(al.take(11), fontSize = 10.sp) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -1176,8 +1200,21 @@ fun DoctorProWorkspace(
                         }
                     }
                 }
+
                 Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(value = labReportsNote, onValueChange = { labReportsNote = it }, label = { Text("Lab Reports / X-Ray / Scan Findings") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Text("🔬 Quick Lab / Scan Order (1-Tap Add):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("CBC", "Thyroid", "HbA1c", "Lipid", "X-Ray").forEach { tst ->
+                        AssistChip(
+                            onClick = { advisedTests = if (advisedTests.isBlank()) tst else "$advisedTests, $tst" },
+                            label = { Text("+$tst", fontSize = 10.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                OutlinedTextField(value = advisedTests, onValueChange = { advisedTests = it }, label = { Text("Advised Lab / Radiology Tests") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(value = labReportsNote, onValueChange = { labReportsNote = it }, label = { Text("Previous Lab Reports / Scan Findings") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(value = pathyaDiet, onValueChange = { pathyaDiet = it }, label = { Text("पथ्य-अपथ्य / Diet & Care Instructions") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 
@@ -1252,6 +1289,7 @@ fun DoctorProWorkspace(
                                     allergies = allergies,
                                     specialtyNote = specialtyNote,
                                     diagnosis = diagnosis,
+                                    advisedTests = advisedTests,
                                     labReportsNote = labReportsNote,
                                     pathyaDiet = pathyaDiet,
                                     medicines = rxDrugs.toList(),
@@ -1263,7 +1301,8 @@ fun DoctorProWorkspace(
                                 )
                                 patientRecords.add(0, rec)
                                 onRecordSaved()
-                                val waMsg = "*$clinicLogoBadge $docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nBill ($payStatus): ₹$grandTotalBill"
+                                val testLine = if (advisedTests.isNotBlank()) "\nTests: $advisedTests" else ""
+                                val waMsg = "*$clinicLogoBadge $docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis$testLine\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nBill ($payStatus): ₹$grandTotalBill"
                                 onShareWhatsApp(patMobile, waMsg)
                                 banner = "✅ EMR Saved & Shared! Total Bill: ₹$grandTotalBill"
                             } else {
@@ -1418,7 +1457,16 @@ fun DoctorProWorkspace(
             }
 
             3 -> {
-                Text("EMR History, BP/Sugar Trend Tracker & Cloud Backup:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("EMR History, Instant Patient Search & Cloud Backup:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = emrSearchQuery,
+                    onValueChange = { emrSearchQuery = it },
+                    label = { Text("🔍 Instant Search Patient by Name / Mobile / Diagnosis...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Button(
@@ -1456,12 +1504,21 @@ fun DoctorProWorkspace(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                patientRecords.forEach { rec ->
+                val filteredRecords = patientRecords.filter {
+                    emrSearchQuery.isBlank() ||
+                        it.patientName.contains(emrSearchQuery, ignoreCase = true) ||
+                        it.mobile.contains(emrSearchQuery) ||
+                        it.diagnosis.contains(emrSearchQuery, ignoreCase = true)
+                }
+                filteredRecords.forEach { rec ->
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("${rec.patientName} (${rec.date}) — Bill: ₹${rec.totalBill} [${rec.paymentStatus}]", fontWeight = FontWeight.Bold)
                             Text("📊 Vitals Trend: BP ${rec.bp} | Sugar ${rec.sugar} | Wt ${rec.weight}", fontSize = 12.sp, color = Color(0xFF1565C0), fontWeight = FontWeight.SemiBold)
                             Text("Diagnosis: ${rec.diagnosis}", fontSize = 12.sp)
+                            if (rec.advisedTests.isNotBlank()) {
+                                Text("🔬 Advised Tests: ${rec.advisedTests}", fontSize = 12.sp, color = Color(0xFF1565C0))
+                            }
                             if (rec.labReportsNote.isNotBlank()) {
                                 Text("🧪 Reports: ${rec.labReportsNote}", fontSize = 12.sp, color = Color(0xFF0D5C46))
                             }
