@@ -6,16 +6,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.util.Base64
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import com.ayumitra.pro.AyuMitraProApp
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -28,21 +25,26 @@ import kotlin.concurrent.thread
 class MainActivity : ComponentActivity() {
 
     private var activeWebView: WebView? = null
-    private var pendingGalleryCallback: ((String) -> Unit)? = null
+    private var pendingImageCallback: ((String, String) -> Unit)? = null
 
-    private val galleryImagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        val cb = pendingGalleryCallback
-        pendingGalleryCallback = null
-        if (uri != null && cb != null) {
+    private val pickLetterheadLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
             try {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val mime = contentResolver.getType(uri) ?: "image/jpeg"
+                    val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    val dataUri = "data:$mime;base64,$base64"
+                    val label = uri.lastPathSegment ?: "Gallery_Letterpad"
+                    pendingImageCallback?.invoke(label, dataUri)
+                }
             } catch (_: Exception) {
+                Toast.makeText(this, "Could not load image", Toast.LENGTH_SHORT).show()
             }
-            cb(uri.toString())
         }
+        pendingImageCallback = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,8 +54,6 @@ class MainActivity : ComponentActivity() {
 
         try {
             setContent {
-                var letterheadUri by remember { mutableStateOf("") }
-
                 AyuMitraProApp(
                     initialSavedState = "",
                     onSavePersistentState = { payload ->
@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onPrintLetterheadHtml = { htmlContent ->
-                        printHtmlDocument(htmlContent, letterheadUri)
+                        printHtmlDocument(htmlContent)
                     },
                     onShareWhatsAppText = { mobile, message ->
                         shareViaWhatsApp(mobile, message)
@@ -86,17 +86,9 @@ class MainActivity : ComponentActivity() {
                             onResult(pulledPayload)
                         }
                     },
-                    selectedLetterheadUri = letterheadUri,
                     onPickLetterheadImage = { onPicked ->
-                        pendingGalleryCallback = { pickedUri ->
-                            letterheadUri = pickedUri
-                            onPicked(pickedUri)
-                        }
-                        try {
-                            galleryImagePicker.launch("image/*")
-                        } catch (_: Exception) {
-                            Toast.makeText(this, "Could not open gallery", Toast.LENGTH_SHORT).show()
-                        }
+                        pendingImageCallback = onPicked
+                        pickLetterheadLauncher.launch("image/*")
                     }
                 )
             }
@@ -105,15 +97,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun printHtmlDocument(htmlContent: String, letterheadUri: String) {
+    private fun printHtmlDocument(htmlContent: String) {
         runOnUiThread {
             try {
-                val finalHtml = if (letterheadUri.isNotBlank()) {
-                    val imgTag = "<div style='text-align:center;margin-bottom:10px;'><img src='$letterheadUri' style='max-width:100%;max-height:130px;object-fit:contain;'/></div>"
-                    htmlContent.replaceFirst("<body>", "<body>$imgTag")
-                } else {
-                    htmlContent
-                }
                 val webView = WebView(this)
                 webView.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
@@ -130,7 +116,7 @@ class MainActivity : ComponentActivity() {
                         activeWebView = null
                     }
                 }
-                webView.loadDataWithBaseURL(null, finalHtml, "text/HTML", "UTF-8", null)
+                webView.loadDataWithBaseURL(null, htmlContent, "text/HTML", "UTF-8", null)
                 activeWebView = webView
             } catch (_: Exception) {
             }
@@ -265,4 +251,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
