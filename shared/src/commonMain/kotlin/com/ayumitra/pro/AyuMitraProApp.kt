@@ -3442,7 +3442,6 @@ fun AyuMitraProApp(
                     var ownerTab by remember { mutableStateOf(0) }
                     var ownerMsg by remember { mutableStateOf("") }
 
-                    // Owner मधून Yoga Class add करण्यासाठी स्टेट्स
                     var ygInstructor by remember { mutableStateOf("") }
                     var ygShalaCity by remember { mutableStateOf("Pune / Nagpur, Maharashtra") }
                     var ygCert by remember { mutableStateOf("Certified Yoga Instructor") }
@@ -3453,13 +3452,11 @@ fun AyuMitraProApp(
                     var ygMorning by remember { mutableStateOf("Mon - Sat (60 min) • 6:30 AM IST") }
                     var ygEvening by remember { mutableStateOf("Mon - Fri (50 min) • 7:00 PM IST") }
 
-                    // Owner मधून Store Product add करण्यासाठी स्टेट्स
                     var prdName by remember { mutableStateOf("") }
                     var prdCat by remember { mutableStateOf("Ayurvedic Wellness") }
                     var prdBenefit by remember { mutableStateOf("") }
                     var prdPrice by remember { mutableStateOf("299") }
 
-                    // Owner मधून Doctor + Treatment + Fee add करण्यासाठी स्टेट्स
                     var newDocName by remember { mutableStateOf("") }
                     var newDocQual by remember { mutableStateOf("BAMS / MD") }
                     var newDocSpec by remember { mutableStateOf("Ayurveda") }
