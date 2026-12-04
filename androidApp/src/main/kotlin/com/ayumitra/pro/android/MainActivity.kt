@@ -11,6 +11,11 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.ayumitra.pro.AyuMitraProApp
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -23,6 +28,22 @@ import kotlin.concurrent.thread
 class MainActivity : ComponentActivity() {
 
     private var activeWebView: WebView? = null
+    private var pendingGalleryCallback: ((String) -> Unit)? = null
+
+    private val galleryImagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val cb = pendingGalleryCallback
+        pendingGalleryCallback = null
+        if (uri != null && cb != null) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            cb(uri.toString())
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +52,8 @@ class MainActivity : ComponentActivity() {
 
         try {
             setContent {
+                var letterheadUri by remember { mutableStateOf("") }
+
                 AyuMitraProApp(
                     initialSavedState = "",
                     onSavePersistentState = { payload ->
@@ -41,7 +64,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onPrintLetterheadHtml = { htmlContent ->
-                        printHtmlDocument(htmlContent)
+                        printHtmlDocument(htmlContent, letterheadUri)
                     },
                     onShareWhatsAppText = { mobile, message ->
                         shareViaWhatsApp(mobile, message)
@@ -62,6 +85,18 @@ class MainActivity : ComponentActivity() {
                             }
                             onResult(pulledPayload)
                         }
+                    },
+                    selectedLetterheadUri = letterheadUri,
+                    onPickLetterheadImage = { onPicked ->
+                        pendingGalleryCallback = { pickedUri ->
+                            letterheadUri = pickedUri
+                            onPicked(pickedUri)
+                        }
+                        try {
+                            galleryImagePicker.launch("image/*")
+                        } catch (_: Exception) {
+                            Toast.makeText(this, "Could not open gallery", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 )
             }
@@ -70,9 +105,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun printHtmlDocument(htmlContent: String) {
+    private fun printHtmlDocument(htmlContent: String, letterheadUri: String) {
         runOnUiThread {
             try {
+                val finalHtml = if (letterheadUri.isNotBlank()) {
+                    val imgTag = "<div style='text-align:center;margin-bottom:10px;'><img src='$letterheadUri' style='max-width:100%;max-height:130px;object-fit:contain;'/></div>"
+                    htmlContent.replaceFirst("<body>", "<body>$imgTag")
+                } else {
+                    htmlContent
+                }
                 val webView = WebView(this)
                 webView.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
@@ -89,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         activeWebView = null
                     }
                 }
-                webView.loadDataWithBaseURL(null, htmlContent, "text/HTML", "UTF-8", null)
+                webView.loadDataWithBaseURL(null, finalHtml, "text/HTML", "UTF-8", null)
                 activeWebView = webView
             } catch (_: Exception) {
             }
@@ -224,3 +265,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
