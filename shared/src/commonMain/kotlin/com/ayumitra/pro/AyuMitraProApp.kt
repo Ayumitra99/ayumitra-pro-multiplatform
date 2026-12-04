@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -60,6 +62,15 @@ data class ProRxTemplate(
     val drugs: List<ProMedicineItem>
 )
 
+data class ProQueueToken(
+    val tokenNo: Int,
+    val patientName: String,
+    val mobile: String,
+    val ageSex: String,
+    val visitType: String,
+    val status: String
+)
+
 private fun t(lang: String, mr: String, hi: String, en: String): String = when (lang) {
     "mr" -> mr
     "hi" -> hi
@@ -99,7 +110,6 @@ fun AyuMitraProApp(
     var defaultConsultFee by remember { mutableStateOf("400") }
     var receptionPin by remember { mutableStateOf("1234") }
 
-    // Dual Letterhead Settings: "BUILTIN" (App Dummy Letterhead) vs "CUSTOM_PREPRINTED" (Doctor's Own Paper)
     var letterheadMode by remember { mutableStateOf("BUILTIN") }
     var customTopMarginMm by remember { mutableStateOf("65") }
     var customBottomMarginMm by remember { mutableStateOf("35") }
@@ -143,6 +153,13 @@ fun AyuMitraProApp(
         )
     }
 
+    val opdQueue = remember {
+        mutableStateListOf(
+            ProQueueToken(1, "Rahul Deshmukh", "9823001100", "32y / M", "New Visit", "In Cabin"),
+            ProQueueToken(2, "Sneha Kulkarni", "9823002200", "28y / F", "Follow-up", "Waiting")
+        )
+    }
+
     fun saveState() {
         val payload = listOf(
             lang,
@@ -168,12 +185,17 @@ fun AyuMitraProApp(
             customBottomMarginMm,
             customClinicHeaderNote
         ).joinToString("||")
-        onSavePersistentState("AYUPRO_LH_V1##$payload")
+        onSavePersistentState("AYUPRO_Q_V1##$payload")
     }
 
     LaunchedEffect(initialSavedState) {
-        if (initialSavedState.startsWith("AYUPRO_LH_V1##")) {
-            val p = initialSavedState.removePrefix("AYUPRO_LH_V1##").split("||")
+        val raw = when {
+            initialSavedState.startsWith("AYUPRO_Q_V1##") -> initialSavedState.removePrefix("AYUPRO_Q_V1##")
+            initialSavedState.startsWith("AYUPRO_LH_V1##") -> initialSavedState.removePrefix("AYUPRO_LH_V1##")
+            else -> ""
+        }
+        if (raw.isNotBlank()) {
+            val p = raw.split("||")
             if (p.size >= 22) {
                 lang = p[0]
                 isFreeLaunchMode = p[1].toBooleanStrictOrNull() ?: true
@@ -210,9 +232,107 @@ fun AyuMitraProApp(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (activePortal) {
+                "TV_DISPLAY" -> {
+                    val currentToken = opdQueue.firstOrNull { it.status == "In Cabin" } ?: opdQueue.firstOrNull()
+                    val waitingList = opdQueue.filter { it != currentToken }
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("SMART WAITING ROOM TV", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = { activePortal = "RECEPTION" }) { Text("<- Desk") }
+                            }
+                            Text(clinicName, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Doctor: $docName", fontSize = 13.sp, color = Color.DarkGray)
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0D5C46)), shape = RoundedCornerShape(16.dp)) {
+                                Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("NOW SERVING", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(
+                                        if (currentToken != null) "TOKEN #${currentToken.tokenNo}" else "NO TOKEN",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 34.sp
+                                    )
+                                    if (currentToken != null) {
+                                        Text("${currentToken.patientName} (${currentToken.visitType})", color = Color.White, fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text("WAITING QUEUE (${waitingList.size}):", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth())
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                        items(waitingList) { q ->
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Token #${q.tokenNo} - ${q.patientName}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(q.visitType, color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "RECEPTION" -> {
+                    var pName by remember { mutableStateOf("") }
+                    var pMob by remember { mutableStateOf("") }
+                    var pAge by remember { mutableStateOf("") }
+                    var vType by remember { mutableStateOf("New Visit") }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("OPD Queue - $clinicName", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                    Text("Smart TV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(value = pName, onValueChange = { pName = it }, label = { Text("Patient Full Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = pMob, onValueChange = { pMob = it }, label = { Text("Mobile") }, modifier = Modifier.weight(1f), singleLine = true)
+                                OutlinedTextField(value = pAge, onValueChange = { pAge = it }, label = { Text("Age/Sex") }, modifier = Modifier.weight(1f), singleLine = true)
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = vType == "New Visit", onClick = { vType = "New Visit" }, label = { Text("New Visit") })
+                                FilterChip(selected = vType == "Follow-up", onClick = { vType = "Follow-up" }, label = { Text("Follow-up") })
+                                FilterChip(selected = vType == "Video", onClick = { vType = "Video" }, label = { Text("Video") })
+                            }
+                            Button(
+                                onClick = {
+                                    if (pName.isNotBlank()) {
+                                        opdQueue.add(ProQueueToken(opdQueue.size + 1, pName, pMob, pAge, vType, "Waiting"))
+                                        pName = ""; pMob = ""; pAge = ""
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            ) {
+                                Text("+ Generate Token #${opdQueue.size + 1}")
+                            }
+                            Text("Active Queue (${opdQueue.size}):", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                        itemsIndexed(opdQueue) { idx, token ->
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Token #${token.tokenNo} - ${token.patientName} (${token.ageSex})", fontWeight = FontWeight.Bold)
+                                        Text("${token.visitType} | Status: ${token.status}", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(onClick = { opdQueue[idx] = token.copy(status = "In Cabin") }) {
+                                        Text("Call In", fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "DOCTOR" -> {
                     var docTab by remember { mutableStateOf(0) }
-
                     var patName by remember { mutableStateOf("") }
                     var patMobile by remember { mutableStateOf("") }
                     var patAgeSex by remember { mutableStateOf("") }
@@ -221,8 +341,6 @@ fun AyuMitraProApp(
                     var diagnosis by remember { mutableStateOf("") }
                     var advisedTests by remember { mutableStateOf("") }
                     var pathyaDiet by remember { mutableStateOf("कोमट पाणी पिणे, हलका सात्त्विक आहार घेणे.") }
-                    var followUpDays by remember { mutableStateOf("After 5 Days") }
-
                     val rxDrugs = remember { mutableStateListOf<ProMedicineItem>() }
                     var medName by remember { mutableStateOf("") }
                     var medDose by remember { mutableStateOf("1 Tab") }
@@ -239,8 +357,7 @@ fun AyuMitraProApp(
                         val medRows = rxDrugs.mapIndexed { index, item ->
                             "<tr><td>${index + 1}</td><td><b>${item.name}</b></td><td>${item.dose}</td><td>${item.timing}</td><td>${item.duration}</td><td>${item.instruction}</td></tr>"
                         }.joinToString("")
-
-                        val patientAndRxBody = """
+                        val rxBody = """
                             <div style='background:#F1F8E9;padding:10px;margin:10px 0;border-radius:6px;font-size:13px;'>
                               <b>Patient:</b> ${patName.ifBlank { "Patient" }} (${patAgeSex.ifBlank { "-" }}) | <b>Mobile:</b> $patMobile<br/>
                               <b>Vitals:</b> BP: $bpVal | Sugar: $sugarVal<br/>
@@ -253,62 +370,32 @@ fun AyuMitraProApp(
                             </table>
                             ${if (advisedTests.isNotBlank()) "<p style='font-size:12px;'><b>Advised Tests:</b> $advisedTests</p>" else ""}
                             ${if (pathyaDiet.isNotBlank()) "<p style='font-size:12px;'><b>Diet / Care:</b> $pathyaDiet</p>" else ""}
-                            <p style='font-size:12px;'><b>Consultation Fee:</b> Rs. $consultVal | <b>Follow-up:</b> $followUpDays</p>
+                            <p style='font-size:12px;'><b>Fee:</b> Rs. $consultVal</p>
                         """.trimIndent()
-
                         return if (letterheadMode == "CUSTOM_PREPRINTED") {
-                            // Doctor's Own Pre-Printed Letterhead Paper Mode (Leaves Top & Bottom Blank Margins)
-                            """
-                            <html><body style='font-family:sans-serif;padding-left:24px;padding-right:24px;padding-top:${topMm}mm;padding-bottom:${bottomMm}mm;'>
-                            ${if (customClinicHeaderNote.isNotBlank()) "<p style='font-size:11px;color:#444;'>$customClinicHeaderNote</p>" else ""}
-                            $patientAndRxBody
-                            </body></html>
-                            """.trimIndent()
+                            "<html><body style='font-family:sans-serif;padding-left:24px;padding-right:24px;padding-top:${topMm}mm;padding-bottom:${bottomMm}mm;'>$rxBody</body></html>"
                         } else {
-                            // Built-in App Digital Letterhead Mode
-                            """
-                            <html><body style='font-family:sans-serif;padding:24px;'>
-                            <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;display:flex;justify-content:space-between;'>
-                              <div>
-                                <h2 style='color:#0D5C46;margin:0;'>$docName ($docQualification)</h2>
-                                <p style='margin:2px 0;font-size:13px;'><b>Specialty:</b> $docSpecialty | <b>Reg. No:</b> $docRegNo</p>
-                                <p style='margin:2px 0;font-size:13px;'><b>$clinicName</b> - $clinicAddress | Ph: $clinicPhone</p>
-                                <p style='margin:2px 0;font-size:11px;color:#333;'><b>OPD Timing:</b> $clinicTiming</p>
-                              </div>
-                              <div style='border:1px solid #0D5C46;padding:6px;border-radius:6px;text-align:center;font-size:10px;'>
-                                <b>UPI Pay</b><br/>$upiPaymentId
-                              </div>
-                            </div>
-                            $patientAndRxBody
-                            <p style='margin-top:26px;text-align:right;font-style:italic;color:#0D5C46;'><b>$digitalSignatureText</b></p>
-                            </body></html>
-                            """.trimIndent()
+                            "<html><body style='font-family:sans-serif;padding:24px;'><h2 style='color:#0D5C46;margin:0;'>$docName ($docQualification)</h2><p style='font-size:12px;'>Reg: $docRegNo | $clinicName - $clinicAddress | Ph: $clinicPhone</p>$rxBody<p style='margin-top:24px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p></body></html>"
                         }
                     }
 
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(docName, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                                     Text(
                                         if (letterheadMode == "BUILTIN") "Mode: App Built-in Letterhead"
                                         else "Mode: Doctor's Own Letterhead (${topMm}mm Top)",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) {
-                                    Text("<- Exit")
+                                OutlinedButton(onClick = { activePortal = "RECEPTION" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                    Text("Queue (${opdQueue.size})", fontSize = 11.sp)
                                 }
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
-
                             TabRow(selectedTabIndex = docTab) {
                                 Tab(selected = docTab == 0, onClick = { docTab = 0 }, text = { Text("Rx & Preview", fontSize = 12.sp) })
                                 Tab(selected = docTab == 1, onClick = { docTab = 1 }, text = { Text("Letterhead Setup", fontSize = 12.sp) })
@@ -318,7 +405,6 @@ fun AyuMitraProApp(
 
                         if (docTab == 0) {
                             item {
-                                // Live Letterhead Preview Card
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = Color(0xFFFFFDF8),
@@ -326,91 +412,57 @@ fun AyuMitraProApp(
                                     border = BorderStroke(2.dp, Color(0xFF0D5C46))
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 if (letterheadMode == "BUILTIN") "APP DUMMY LETTERHEAD"
-                                                else "OWN LETTERHEAD (BLANK HEADER: ${topMm}mm)",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0D5C46)
+                                                else "OWN LETTERHEAD (${topMm}mm TOP)",
+                                                fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46)
                                             )
                                             Button(
                                                 onClick = { onPrintLetterheadHtml(buildHtmlForSelectedLetterhead()) },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                 modifier = Modifier.height(30.dp)
-                                            ) {
-                                                Text("Print / PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            }
+                                            ) { Text("Print / PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                         }
                                         Divider(thickness = 1.5.dp, color = Color(0xFF0D5C46), modifier = Modifier.padding(vertical = 6.dp))
-
                                         if (letterheadMode == "BUILTIN") {
                                             Text("$docName ($docQualification)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                                             Text("$docSpecialty | Reg: $docRegNo", fontSize = 11.sp)
                                             Text("$clinicName - $clinicAddress | Ph: $clinicPhone", fontSize = 11.sp)
                                             Text(clinicTiming, fontSize = 10.sp, color = Color.DarkGray)
                                         } else {
-                                            Text(
-                                                "[Top ${topMm}mm reserved for your pre-printed clinic letterhead]",
-                                                fontSize = 11.sp,
-                                                color = Color.Gray
-                                            )
-                                            if (customClinicHeaderNote.isNotBlank()) {
-                                                Text(customClinicHeaderNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                            }
+                                            Text("[Top ${topMm}mm reserved for pre-printed letterhead]", fontSize = 11.sp, color = Color.Gray)
+                                            if (customClinicHeaderNote.isNotBlank()) Text(customClinicHeaderNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         }
-
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
                                             Column(modifier = Modifier.padding(8.dp)) {
                                                 Text("Patient: ${patName.ifBlank { "____________" }} | Age/Sex: ${patAgeSex.ifBlank { "-" }}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                 Text("BP: $bpVal | Sugar: $sugarVal", fontSize = 11.sp)
-                                                if (diagnosis.isNotBlank()) {
-                                                    Text("Diagnosis: $diagnosis", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
-                                                }
+                                                if (diagnosis.isNotBlank()) Text("Diagnosis: $diagnosis", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                                             }
                                         }
-
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text("Rx", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                                         rxDrugs.forEachIndexed { idx, drug ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    "${idx + 1}. ${drug.name} - ${drug.dose} | ${drug.timing} | ${drug.duration}",
-                                                    fontSize = 12.sp,
-                                                    modifier = Modifier.weight(1f)
-                                                )
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text("${idx + 1}. ${drug.name} - ${drug.dose} | ${drug.timing} | ${drug.duration}", fontSize = 12.sp, modifier = Modifier.weight(1f))
                                                 TextButton(onClick = { rxDrugs.removeAt(idx) }, contentPadding = PaddingValues(0.dp)) {
                                                     Text("X", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                                                 }
                                             }
                                         }
-                                        if (rxDrugs.isEmpty()) {
-                                            Text("Tap a Template below or add medicine...", fontSize = 11.sp, color = Color.Gray)
-                                        }
-
+                                        if (rxDrugs.isEmpty()) Text("Tap a Template below or add medicine...", fontSize = 11.sp, color = Color.Gray)
                                         Divider(thickness = 1.dp, modifier = Modifier.padding(vertical = 6.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Fee: Rs. $consultVal", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
-                                            Text(
-                                                if (letterheadMode == "BUILTIN") digitalSignatureText else "[Bottom ${bottomMm}mm reserved]",
-                                                fontSize = 10.sp,
-                                                color = Color(0xFF0D5C46)
-                                            )
+                                            Text(if (letterheadMode == "BUILTIN") digitalSignatureText else "[Bottom ${bottomMm}mm reserved]", fontSize = 10.sp, color = Color(0xFF0D5C46))
                                         }
                                     }
                                 }
 
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text("1-Tap Clinical Templates:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                Text("1-Tap Templates:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                 templates.chunked(2).forEach { pair ->
                                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         pair.forEach { tpl ->
@@ -419,7 +471,7 @@ fun AyuMitraProApp(
                                                     diagnosis = tpl.defaultDiagnosis
                                                     rxDrugs.clear()
                                                     rxDrugs.addAll(tpl.drugs)
-                                                    statusBanner = "Applied Template: ${tpl.templateName}"
+                                                    statusBanner = "Applied: ${tpl.templateName}"
                                                 },
                                                 modifier = Modifier.weight(1f),
                                                 label = { Text(tpl.templateName, fontSize = 11.sp, maxLines = 1) }
@@ -443,20 +495,19 @@ fun AyuMitraProApp(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 OutlinedTextField(value = diagnosis, onValueChange = { diagnosis = it }, label = { Text("Diagnosis") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = advisedTests, onValueChange = { advisedTests = it }, label = { Text("Advised Lab Tests") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                OutlinedTextField(value = advisedTests, onValueChange = { advisedTests = it }, label = { Text("Advised Tests") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 OutlinedTextField(value = pathyaDiet, onValueChange = { pathyaDiet = it }, label = { Text("Diet / Pathya") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text("Add Medicine:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("1 Tab", "2 Tab", "10 ml", "4 Globules").forEach { doseOpt ->
-                                        FilterChip(selected = medDose == doseOpt, onClick = { medDose = doseOpt }, label = { Text(doseOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                    listOf("1 Tab", "2 Tab", "10 ml", "4 Globules").forEach { dOpt ->
+                                        FilterChip(selected = medDose == dOpt, onClick = { medDose = dOpt }, label = { Text(dOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("1-0-1", "1-1-1", "0-0-1", "1-0-0").forEach { timeOpt ->
-                                        FilterChip(selected = medTiming == timeOpt, onClick = { medTiming = timeOpt }, label = { Text(timeOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                    listOf("1-0-1", "1-1-1", "0-0-1", "1-0-0").forEach { tOpt ->
+                                        FilterChip(selected = medTiming == tOpt, onClick = { medTiming = tOpt }, label = { Text(tOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
                                     }
                                 }
                                 OutlinedTextField(value = medName, onValueChange = { medName = it }, label = { Text("Medicine Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -472,9 +523,7 @@ fun AyuMitraProApp(
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                                ) {
-                                    Text("+ Add Medicine")
-                                }
+                                ) { Text("+ Add Medicine") }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                                     Button(
@@ -482,28 +531,21 @@ fun AyuMitraProApp(
                                             if (patName.isNotBlank()) {
                                                 val waMsg = "*$docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet"
                                                 onShareWhatsAppText(patMobile, waMsg)
-                                                statusBanner = "Prescription shared on WhatsApp!"
-                                            } else {
-                                                statusBanner = "Please enter Patient Name first."
-                                            }
+                                                statusBanner = "Shared on WhatsApp!"
+                                            } else statusBanner = "Enter Patient Name first."
                                         },
                                         modifier = Modifier.weight(1f).height(48.dp)
-                                    ) {
-                                        Text("Share WhatsApp", fontSize = 12.sp)
-                                    }
+                                    ) { Text("Share WhatsApp", fontSize = 12.sp) }
                                     OutlinedButton(
                                         onClick = { onPrintLetterheadHtml(buildHtmlForSelectedLetterhead()) },
                                         modifier = Modifier.weight(1f).height(48.dp)
-                                    ) {
-                                        Text("Print / PDF", fontSize = 12.sp)
-                                    }
+                                    ) { Text("Print / PDF", fontSize = 12.sp) }
                                 }
                                 if (statusBanner.isNotEmpty()) {
                                     Text(statusBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                                 }
                             }
                         } else {
-                            // Tab 1: Dual Letterhead Configuration (Built-in vs Doctor's Own Letterhead)
                             item {
                                 Text("Choose Letterhead Option:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -521,50 +563,38 @@ fun AyuMitraProApp(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-
                                 Spacer(modifier = Modifier.height(10.dp))
                                 if (letterheadMode == "CUSTOM_PREPRINTED") {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))
-                                    ) {
+                                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Text("Doctor's Own Pre-Printed Paper Setup:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
-                                            Text("Set top & bottom blank space so Rx prints accurately on your own clinic letterhead paper.", fontSize = 11.sp)
-                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Spacer(modifier = Modifier.height(6.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 OutlinedTextField(
                                                     value = customTopMarginMm,
                                                     onValueChange = { customTopMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
-                                                    label = { Text("Top Blank Space (mm)") },
-                                                    modifier = Modifier.weight(1f),
-                                                    singleLine = true
+                                                    label = { Text("Top Blank (mm)") },
+                                                    modifier = Modifier.weight(1f), singleLine = true
                                                 )
                                                 OutlinedTextField(
                                                     value = customBottomMarginMm,
                                                     onValueChange = { customBottomMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
-                                                    label = { Text("Bottom Space (mm)") },
-                                                    modifier = Modifier.weight(1f),
-                                                    singleLine = true
+                                                    label = { Text("Bottom Blank (mm)") },
+                                                    modifier = Modifier.weight(1f), singleLine = true
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
                                             OutlinedTextField(
                                                 value = customClinicHeaderNote,
                                                 onValueChange = { customClinicHeaderNote = it; saveState() },
                                                 label = { Text("Optional Branch / Sub-Header Note") },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                singleLine = true
+                                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true
                                             )
                                         }
                                     }
                                 } else {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
-                                    ) {
+                                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
                                         Column(modifier = Modifier.padding(12.dp)) {
-                                            Text("App Built-in Digital Letterhead Details:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
+                                            Text("App Built-in Letterhead Details:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
                                             OutlinedTextField(value = docName, onValueChange = { docName = it; saveState() }, label = { Text("Doctor Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
                                             OutlinedTextField(value = docQualification, onValueChange = { docQualification = it; saveState() }, label = { Text("Qualification") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
                                             OutlinedTextField(value = docSpecialty, onValueChange = { docSpecialty = it; saveState() }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
@@ -573,8 +603,8 @@ fun AyuMitraProApp(
                                             OutlinedTextField(value = clinicAddress, onValueChange = { clinicAddress = it; saveState() }, label = { Text("Clinic Address") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
                                             OutlinedTextField(value = clinicPhone, onValueChange = { clinicPhone = it; saveState() }, label = { Text("Clinic Phone") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
                                             OutlinedTextField(value = clinicTiming, onValueChange = { clinicTiming = it; saveState() }, label = { Text("OPD Timing") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = digitalSignatureText, onValueChange = { digitalSignatureText = it; saveState() }, label = { Text("Digital Signature Text") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = upiPaymentId, onValueChange = { upiPaymentId = it; saveState() }, label = { Text("Clinic UPI ID") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            OutlinedTextField(value = digitalSignatureText, onValueChange = { digitalSignatureText = it; saveState() }, label = { Text("Digital Signature") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            OutlinedTextField(value = upiPaymentId, onValueChange = { upiPaymentId = it; saveState() }, label = { Text("UPI ID") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
                                         }
                                     }
                                 }
@@ -588,7 +618,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • Dual Letterhead Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • Queue & TV Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -597,12 +627,10 @@ fun AyuMitraProApp(
                                 }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            Button(onClick = { activePortal = "DOCTOR" }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                                Text("Open Doctor Cabin (Dual Letterhead)")
-                            }
-                            TextButton(onClick = { isOwnerMode = false; activePortal = "LOGIN" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                                Text("Logout")
-                            }
+                            Button(onClick = { activePortal = "DOCTOR" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Doctor Cabin") }
+                            OutlinedButton(onClick = { activePortal = "RECEPTION" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("OPD Queue & Reception") }
+                            OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Smart Waiting Room TV") }
+                            TextButton(onClick = { isOwnerMode = false; activePortal = "LOGIN" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Logout") }
                         }
                     }
                 }
@@ -633,9 +661,7 @@ fun AyuMitraProApp(
                                     Checkbox(checked = consentAccepted, onCheckedChange = { consentAccepted = it; errText = ""; saveState() })
                                     Text(
                                         t(lang, "मी Privacy Policy, अटी व Location Access स्वीकारतो.", "मैं Privacy Policy और Location Access स्वीकार करता हूँ।", "I accept Privacy Policy, Terms & Location Access."),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF0D5C46)
+                                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0D5C46)
                                     )
                                 }
                             }
@@ -682,7 +708,7 @@ fun AyuMitraProApp(
                                             Spacer(modifier = Modifier.height(6.dp))
                                             OutlinedTextField(value = docRegNo, onValueChange = { docRegNo = it }, label = { Text("Council Reg. No. *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                             Spacer(modifier = Modifier.height(6.dp))
-                                            OutlinedTextField(value = docSpecialty, onValueChange = { docSpecialty = it }, label = { Text("Specialty (Allopathy/Ayurveda/Dental/Homeo)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                            OutlinedTextField(value = docSpecialty, onValueChange = { docSpecialty = it }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                             Spacer(modifier = Modifier.height(6.dp))
                                             OutlinedTextField(value = docQualification, onValueChange = { docQualification = it }, label = { Text("Qualification") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                             Spacer(modifier = Modifier.height(6.dp))
@@ -697,13 +723,8 @@ fun AyuMitraProApp(
                                                     if (!consentAccepted) errText = "Please accept Privacy Policy & Location."
                                                     else if (docName.isBlank() || docRegNo.isBlank() || docIdInput.isBlank() || docPassInput.isBlank()) errText = "Please fill all * fields."
                                                     else {
-                                                        docRegistered = true
-                                                        savedDocId = docIdInput.trim()
-                                                        savedDocPass = docPassInput
-                                                        isNewDoc = false
-                                                        saveState()
-                                                        isOwnerMode = false
-                                                        activePortal = "DOCTOR"
+                                                        docRegistered = true; savedDocId = docIdInput.trim(); savedDocPass = docPassInput
+                                                        isNewDoc = false; saveState(); isOwnerMode = false; activePortal = "DOCTOR"
                                                     }
                                                 },
                                                 modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -729,23 +750,20 @@ fun AyuMitraProApp(
                                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                                     Column(modifier = Modifier.padding(18.dp)) {
                                         OutlinedTextField(
-                                            value = recPinInput,
-                                            onValueChange = { if (it.length <= 4) recPinInput = it },
-                                            label = { Text("Reception PIN (1234)") },
-                                            visualTransformation = PasswordVisualTransformation(),
+                                            value = recPinInput, onValueChange = { if (it.length <= 4) recPinInput = it },
+                                            label = { Text("Reception PIN (1234)") }, visualTransformation = PasswordVisualTransformation(),
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                                            modifier = Modifier.fillMaxWidth(),
-                                            singleLine = true
+                                            modifier = Modifier.fillMaxWidth(), singleLine = true
                                         )
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Button(
                                             onClick = {
                                                 if (!consentAccepted) errText = "Please accept Privacy Policy & Location."
-                                                else if (recPinInput == receptionPin) { isOwnerMode = false; activePortal = "DOCTOR" }
+                                                else if (recPinInput == receptionPin) { isOwnerMode = false; activePortal = "RECEPTION" }
                                                 else errText = "Invalid Reception PIN!"
                                             },
                                             modifier = Modifier.fillMaxWidth().height(48.dp)
-                                        ) { Text("Open Cabin") }
+                                        ) { Text("Open OPD Queue") }
                                     }
                                 }
                             }
@@ -754,14 +772,10 @@ fun AyuMitraProApp(
                             TextButton(onClick = { showOwnerBox = !showOwnerBox }, modifier = Modifier.padding(top = 8.dp)) { Text("Owner Access") }
                             if (showOwnerBox) {
                                 OutlinedTextField(
-                                    value = ownerPinInput,
-                                    onValueChange = { if (it.length <= 6) ownerPinInput = it },
-                                    label = { Text("6-Digit Owner Code") },
-                                    visualTransformation = PasswordVisualTransformation(),
+                                    value = ownerPinInput, onValueChange = { if (it.length <= 6) ownerPinInput = it },
+                                    label = { Text("6-Digit Owner Code") }, visualTransformation = PasswordVisualTransformation(),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                                    enabled = wrongPinCount < 3,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
+                                    enabled = wrongPinCount < 3, modifier = Modifier.fillMaxWidth(), singleLine = true
                                 )
                                 Button(
                                     onClick = {
@@ -769,8 +783,7 @@ fun AyuMitraProApp(
                                         else if (ownerPinInput == "976350") { wrongPinCount = 0; ownerPinInput = ""; isOwnerMode = true; activePortal = "OWNER" }
                                         else { wrongPinCount++; ownerPinInput = ""; errText = "Invalid Code! (${3 - wrongPinCount} left)" }
                                     },
-                                    enabled = wrongPinCount < 3,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                    enabled = wrongPinCount < 3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                                 ) { Text("Unlock") }
                             }
                         }
@@ -797,3 +810,4 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
+
