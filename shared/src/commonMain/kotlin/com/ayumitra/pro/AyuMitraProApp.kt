@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -85,6 +86,29 @@ data class ProPharmacyStock(
     val batchNo: String,
     val stockQty: Int,
     val mrp: Int
+)
+
+data class ProLabTestPrice(
+    val testName: String,
+    val price: Int,
+    val reportTime: String
+)
+
+data class ProSubscribedHospital(
+    val name: String,
+    val city: String,
+    val specialties: String,
+    val phone: String,
+    val opdTiming: String,
+    val nextTokenAvailable: Int
+)
+
+data class ProSubscribedLab(
+    val name: String,
+    val city: String,
+    val phone: String,
+    val homeCollection: Boolean,
+    val tests: List<ProLabTestPrice>
 )
 
 private fun t(lang: String, mr: String, hi: String, en: String): String = when (lang) {
@@ -180,6 +204,7 @@ fun AyuMitraProApp(
     var clinicTiming by remember { mutableStateOf("Morning: 10 AM - 2 PM | Evening: 6 PM - 9 PM") }
     var digitalSignatureText by remember { mutableStateOf("Dr. Vaibhav Halge (Digitally Signed)") }
     var upiPaymentId by remember { mutableStateOf("clinic@upi") }
+    var teleConsultUrl by remember { mutableStateOf("https://meet.jit.si/AyuMitraClinicOPD") }
     var defaultConsultFee by remember { mutableStateOf("400") }
     var receptionPin by remember { mutableStateOf("1234") }
 
@@ -251,6 +276,43 @@ fun AyuMitraProApp(
         )
     }
 
+    val hospitals = remember {
+        mutableStateListOf(
+            ProSubscribedHospital("AyuMitra Multi-Specialty Hospital", "Nagpur", "Allopathy, Ayurveda, Panchakarma, ICU", "9823001122", "9 AM - 9 PM", 14),
+            ProSubscribedHospital("Shree Dhanwantari Multispeciality", "Pune", "Medicine, Ortho, Dental, Ayurveda", "9822003344", "10 AM - 8 PM", 8),
+            ProSubscribedHospital("City Care General & Dental Hospital", "Mumbai", "General Physician, Dental, Pediatrics", "9820005566", "24x7 OPD", 21)
+        )
+    }
+
+    val pathologyLabs = remember {
+        mutableStateListOf(
+            ProSubscribedLab(
+                name = "Metro Care Pathology & Diagnostics",
+                city = "Nagpur",
+                phone = "9823112233",
+                homeCollection = true,
+                tests = listOf(
+                    ProLabTestPrice("Complete Blood Count (CBC)", 300, "4 Hours"),
+                    ProLabTestPrice("Thyroid Profile (T3, T4, TSH)", 550, "6 Hours"),
+                    ProLabTestPrice("Lipid Profile", 650, "6 Hours"),
+                    ProLabTestPrice("HbA1c (Diabetes)", 450, "4 Hours")
+                )
+            ),
+            ProSubscribedLab(
+                name = "Accurate Bio-Clinical Lab",
+                city = "Pune",
+                phone = "9822445566",
+                homeCollection = true,
+                tests = listOf(
+                    ProLabTestPrice("CBC + ESR", 350, "3 Hours"),
+                    ProLabTestPrice("Liver Function Test (LFT)", 600, "6 Hours"),
+                    ProLabTestPrice("Kidney Function Test (KFT)", 600, "6 Hours"),
+                    ProLabTestPrice("Vitamin D3 & B12 Combo", 1200, "12 Hours")
+                )
+            )
+        )
+    }
+
     fun saveState() {
         val payload = listOf(
             lang,
@@ -274,13 +336,15 @@ fun AyuMitraProApp(
             letterheadMode,
             customTopMarginMm,
             customBottomMarginMm,
-            customClinicHeaderNote
+            customClinicHeaderNote,
+            teleConsultUrl
         ).joinToString("||")
-        onSavePersistentState("AYUPRO_AI_V1##$payload")
+        onSavePersistentState("AYUPRO_PAT_V1##$payload")
     }
 
     LaunchedEffect(initialSavedState) {
         val raw = when {
+            initialSavedState.startsWith("AYUPRO_PAT_V1##") -> initialSavedState.removePrefix("AYUPRO_PAT_V1##")
             initialSavedState.startsWith("AYUPRO_AI_V1##") -> initialSavedState.removePrefix("AYUPRO_AI_V1##")
             initialSavedState.startsWith("AYUPRO_IPD_V1##") -> initialSavedState.removePrefix("AYUPRO_IPD_V1##")
             initialSavedState.startsWith("AYUPRO_Q_V1##") -> initialSavedState.removePrefix("AYUPRO_Q_V1##")
@@ -312,6 +376,7 @@ fun AyuMitraProApp(
                 customTopMarginMm = p[19]
                 customBottomMarginMm = p[20]
                 customClinicHeaderNote = p[21]
+                if (p.size >= 23 && p[22].isNotBlank()) teleConsultUrl = p[22]
             }
         }
     }
@@ -362,6 +427,265 @@ fun AyuMitraProApp(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (activePortal) {
+                "PATIENT" -> {
+                    var patTab by remember { mutableStateOf(0) }
+                    var cityFilter by remember { mutableStateOf("") }
+                    var selectedLab by remember { mutableStateOf<ProSubscribedLab?>(null) }
+                    var abhaNumber by remember { mutableStateOf("") }
+                    var bookedAlert by remember { mutableStateOf("") }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    t(lang, "रुग्ण आरोग्य व ABHA हब", "मरीज़ स्वास्थ्य और ABHA हब", "Patient Care & ABHA Hub"),
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) {
+                                    Text("<- Back")
+                                }
+                            }
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Emergency Ambulance (108 / 112)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                    Button(
+                                        onClick = { onDialNumber("108") },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) { Text("Call 108", fontSize = 11.sp) }
+                                }
+                            }
+
+                            ScrollableTabRow(selectedTabIndex = patTab, edgePadding = 0.dp) {
+                                Tab(selected = patTab == 0, onClick = { patTab = 0 }, text = { Text("Hospitals", fontSize = 12.sp) })
+                                Tab(selected = patTab == 1, onClick = { patTab = 1 }, text = { Text("Labs", fontSize = 12.sp) })
+                                Tab(selected = patTab == 2, onClick = { patTab = 2 }, text = { Text("ABHA Locker", fontSize = 12.sp) })
+                                Tab(selected = patTab == 3, onClick = { patTab = 3 }, text = { Text("Lifestyle", fontSize = 12.sp) })
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            if (patTab == 0 || patTab == 1) {
+                                OutlinedTextField(
+                                    value = cityFilter,
+                                    onValueChange = { cityFilter = it },
+                                    label = { Text(t(lang, "शहर शोधा (Nagpur, Pune, Mumbai)", "शहर खोजें", "Search City (Nagpur, Pune, Mumbai)")) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+
+                            if (bookedAlert.isNotEmpty()) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                    Text(bookedAlert, modifier = Modifier.padding(12.dp), color = Color(0xFF1B5E20), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        when (patTab) {
+                            0 -> {
+                                val filteredHosp = hospitals.filter {
+                                    cityFilter.isBlank() || it.city.contains(cityFilter, true) || it.name.contains(cityFilter, true)
+                                }
+                                items(filteredHosp) { hosp ->
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text(hosp.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                                Text(hosp.city, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                                            }
+                                            Text("Specialties: ${hosp.specialties}", fontSize = 12.sp)
+                                            Text("OPD: ${hosp.opdTiming} | Ph: ${hosp.phone}", fontSize = 12.sp)
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Button(
+                                                    onClick = { bookedAlert = "${hosp.name} येथे OPD टोकन #${hosp.nextTokenAvailable} नोंदवले आहे." },
+                                                    modifier = Modifier.weight(1f),
+                                                    contentPadding = PaddingValues(horizontal = 6.dp)
+                                                ) { Text("Token #${hosp.nextTokenAvailable}", fontSize = 11.sp) }
+                                                OutlinedButton(
+                                                    onClick = { bookedAlert = "Video Consult Link: $teleConsultUrl" },
+                                                    contentPadding = PaddingValues(horizontal = 6.dp)
+                                                ) { Text("Video", fontSize = 11.sp) }
+                                                OutlinedButton(onClick = { onDialNumber(hosp.phone) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                                    Text("Call", fontSize = 11.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            1 -> {
+                                val filteredLabs = pathologyLabs.filter {
+                                    cityFilter.isBlank() || it.city.contains(cityFilter, true) || it.name.contains(cityFilter, true)
+                                }
+                                items(filteredLabs) { lab ->
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)) {
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text(lab.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                                Text(lab.city, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
+                                            }
+                                            Text("Ph: ${lab.phone} | ${if (lab.homeCollection) "Home Collection" else "Walk-in"}", fontSize = 12.sp)
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Button(onClick = { selectedLab = if (selectedLab == lab) null else lab }, modifier = Modifier.fillMaxWidth()) {
+                                                Text(if (selectedLab == lab) "Hide Test Rates" else "View Test Rates (${lab.tests.size})", fontSize = 12.sp)
+                                            }
+                                            if (selectedLab == lab) {
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Divider(thickness = 1.dp)
+                                                lab.tests.forEach { test ->
+                                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(test.testName, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                                            Text("Report: ${test.reportTime}", fontSize = 11.sp, color = Color.Gray)
+                                                        }
+                                                        Text("Rs. ${test.price}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                                    }
+                                                    Divider(thickness = 0.5.dp, color = Color(0xFFEEEEEE))
+                                                }
+                                                OutlinedButton(onClick = { onDialNumber(lab.phone) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                                    Text("Call Lab to Book")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            2 -> {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Text("ABHA Digital Health ID & Reminders:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                                            OutlinedTextField(
+                                                value = abhaNumber,
+                                                onValueChange = { abhaNumber = it },
+                                                label = { Text("14-Digit ABHA Number / Address") },
+                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                                singleLine = true
+                                            )
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            Text("Vaccination & Health Checkup Reminders:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                            Text("- Tetanus / Td Booster: Every 10 Years\n- Annual Influenza Vaccine: Recommended\n- Preventive Blood Sugar, BP & Lipid Check: Yearly", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            3 -> {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.padding(16.dp)) {
+                                            Text("आयुर्वेदिक निरोगी जीवनशैली मार्गदर्शक", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text("- दिनचर्या: सूर्योदयापूर्वी उठणे, कोमट पाणी पिणे व नियमित व्यायाम/प्राणायाम करणे.\n- ऋतुचर्या व सात्त्विक आहार: ऋतूनुसार ताजे व पचायला हलके अन्न घेणे.\n- योग्य निद्रा: रात्री वेळेवर झोपणे.\n\nटीप: हा विभाग सामान्य आरोग्य मार्गदर्शनासाठी आहे; कोणत्याही उपचारासाठी डॉक्टरांचा सल्ला घ्या.", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "HOSPITAL_LAB" -> {
+                    var tab by remember { mutableStateOf(0) }
+                    var hName by remember { mutableStateOf("") }
+                    var hCity by remember { mutableStateOf("") }
+                    var hSpec by remember { mutableStateOf("") }
+                    var hPhone by remember { mutableStateOf("") }
+
+                    var lName by remember { mutableStateOf("") }
+                    var lCity by remember { mutableStateOf("") }
+                    var lPhone by remember { mutableStateOf("") }
+                    var tName by remember { mutableStateOf("") }
+                    var tPrice by remember { mutableStateOf("") }
+                    val draftTests = remember { mutableStateListOf<ProLabTestPrice>() }
+                    var msg by remember { mutableStateOf("") }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Hospital & Lab Onboarding", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Back") }
+                            }
+                            TabRow(selectedTabIndex = tab) {
+                                Tab(selected = tab == 0, onClick = { tab = 0; msg = "" }, text = { Text("Hospital") })
+                                Tab(selected = tab == 1, onClick = { tab = 1; msg = "" }, text = { Text("Pathology Lab") })
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            if (tab == 0) {
+                                Text(if (isFreeLaunchMode) "Hospital Listing (Rs. 0 - Free Launch):" else "Hospital Plan (Rs. 1,999/mo):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                OutlinedTextField(value = hName, onValueChange = { hName = it }, label = { Text("Hospital Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                OutlinedTextField(value = hCity, onValueChange = { hCity = it }, label = { Text("City") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                OutlinedTextField(value = hSpec, onValueChange = { hSpec = it }, label = { Text("Departments") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                OutlinedTextField(value = hPhone, onValueChange = { hPhone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                Button(
+                                    onClick = {
+                                        if (hName.isNotBlank() && hCity.isNotBlank()) {
+                                            hospitals.add(0, ProSubscribedHospital(hName, hCity, hSpec, hPhone, "9 AM - 9 PM", 1))
+                                            hName = ""; hCity = ""; hSpec = ""; hPhone = ""
+                                            msg = "Hospital listed for patients!"
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp)
+                                ) { Text("Add Hospital Listing") }
+                            } else {
+                                Text(if (isFreeLaunchMode) "Lab Listing & Rate Card (Rs. 0 - Free Launch):" else "Lab Plan (Rs. 999/mo):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                OutlinedTextField(value = lName, onValueChange = { lName = it }, label = { Text("Pathology Lab Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                OutlinedTextField(value = lCity, onValueChange = { lCity = it }, label = { Text("City") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                OutlinedTextField(value = lPhone, onValueChange = { lPhone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                    OutlinedTextField(value = tName, onValueChange = { tName = it }, label = { Text("Test Name") }, modifier = Modifier.weight(2f), singleLine = true)
+                                    OutlinedTextField(value = tPrice, onValueChange = { tPrice = it.filter { c -> c.isDigit() } }, label = { Text("Rate") }, modifier = Modifier.weight(1f), singleLine = true)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val p = tPrice.toIntOrNull() ?: 0
+                                        if (tName.isNotBlank() && p > 0) {
+                                            draftTests.add(ProLabTestPrice(tName, p, "6 Hours"))
+                                            tName = ""; tPrice = ""
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                ) { Text("+ Add Test (${draftTests.size})") }
+                                Button(
+                                    onClick = {
+                                        if (lName.isNotBlank() && lCity.isNotBlank()) {
+                                            val finalTests = if (draftTests.isEmpty()) listOf(ProLabTestPrice("CBC", 300, "4 Hours")) else draftTests.toList()
+                                            labs.add(0, ProSubscribedLab(lName, lCity, lPhone, true, finalTests))
+                                            draftTests.clear(); lName = ""; lCity = ""; lPhone = ""
+                                            msg = "Pathology Lab & Rates listed!"
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)
+                                ) { Text("Add Pathology Lab") }
+                            }
+                            if (msg.isNotEmpty()) Text(msg, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+
                 "PHARMACY_IPD" -> {
                     var newDrugName by remember { mutableStateOf("") }
                     var newDrugQty by remember { mutableStateOf("") }
@@ -377,15 +701,8 @@ fun AyuMitraProApp(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    "Pharmacy & IPD Ward",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "DOCTOR" }) {
-                                    Text("<- Back")
-                                }
+                                Text("Pharmacy & IPD Ward", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "DOCTOR" }) { Text("<- Back") }
                             }
                             Text("Pharmacy Stock & Low-Stock Alert:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -554,9 +871,7 @@ fun AyuMitraProApp(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                            ) {
-                                Text("+ Generate Token #${opdQueue.size + 1}")
-                            }
+                            ) { Text("+ Generate Token #${opdQueue.size + 1}") }
                             Text("Active Queue (${opdQueue.size}):", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                         itemsIndexed(opdQueue) { idx, token ->
@@ -924,7 +1239,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • AI & Certificates Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • Patient & Lab Hub Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -937,6 +1252,8 @@ fun AyuMitraProApp(
                             OutlinedButton(onClick = { activePortal = "RECEPTION" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("OPD Queue & Reception") }
                             OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Smart Waiting Room TV") }
                             OutlinedButton(onClick = { activePortal = "PHARMACY_IPD" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Pharmacy Stock & IPD Beds") }
+                            OutlinedButton(onClick = { activePortal = "PATIENT" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Patient Hub & ABHA Locker") }
+                            OutlinedButton(onClick = { activePortal = "HOSPITAL_LAB" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Hospital & Lab Onboarding") }
                             TextButton(onClick = { isOwnerMode = false; activePortal = "LOGIN" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Logout") }
                         }
                     }
@@ -996,7 +1313,7 @@ fun AyuMitraProApp(
                                             onClick = {
                                                 if (!consentAccepted) errText = t(lang, "कृपया Privacy Policy व Location स्वीकार करा.", "कृपया Privacy Policy और Location स्वीकार करें।", "Please accept Privacy Policy & Location.")
                                                 else if (patContact.isBlank()) errText = t(lang, "मोबाईल नंबर किंवा ईमेल टाका.", "मोबाइल नंबर या ईमेल दर्ज करें।", "Enter Mobile Number or Email.")
-                                                else { isOwnerMode = false; activePortal = "DOCTOR" }
+                                                else { isOwnerMode = false; activePortal = "PATIENT" }
                                             },
                                             modifier = Modifier.fillMaxWidth().height(48.dp)
                                         ) { Text(t(lang, "प्रवेश करा", "प्रवेश करें", "Continue")) }
@@ -1076,6 +1393,16 @@ fun AyuMitraProApp(
                             }
 
                             if (errText.isNotEmpty()) Text(errText, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (!consentAccepted) errText = "Please accept Privacy Policy & Location."
+                                    else { isOwnerMode = false; activePortal = "HOSPITAL_LAB" }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(46.dp)
+                            ) {
+                                Text(if (isFreeLaunchMode) "Hospital & Lab Free Listing" else "Hospital & Lab Portal")
+                            }
                             TextButton(onClick = { showOwnerBox = !showOwnerBox }, modifier = Modifier.padding(top = 8.dp)) { Text("Owner Access") }
                             if (showOwnerBox) {
                                 OutlinedTextField(
