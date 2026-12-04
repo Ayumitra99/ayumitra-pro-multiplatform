@@ -358,7 +358,8 @@ fun AyuMitraProApp(
     onShareWhatsAppText: (String, String) -> Unit = { _, _ -> },
     onDialNumber: (String) -> Unit = {},
     onExportBackupJson: (String) -> Unit = {},
-    onPullFromCloud: (String, String, (String?) -> Unit) -> Unit = { _, _, cb -> cb(null) }
+    onPullFromCloud: (String, String, (String?) -> Unit) -> Unit = { _, _, cb -> cb(null) },
+    onPickLetterheadImage: ((String, String) -> Unit) -> Unit = { _ -> }
 ) {
     var lang by remember { mutableStateOf("mr") }
     var activePortal by remember { mutableStateOf("LOGIN") }
@@ -390,6 +391,8 @@ fun AyuMitraProApp(
     var customTopMarginMm by remember { mutableStateOf("65") }
     var customBottomMarginMm by remember { mutableStateOf("35") }
     var customClinicHeaderNote by remember { mutableStateOf("") }
+    var galleryLetterheadLabel by remember { mutableStateOf("") }
+    var galleryLetterheadDataUri by remember { mutableStateOf("") }
 
     var cloudEndpointUrl by remember { mutableStateOf("https://api.ayumitra.cloud/v1/sync") }
     var cloudOrgId by remember { mutableStateOf("ORG-NAGPUR-01") }
@@ -2869,10 +2872,13 @@ fun AyuMitraProApp(
                             ${if (pathyaDiet.isNotBlank()) "<p style='font-size:12px;'><b>Diet / Care:</b> $pathyaDiet</p>" else ""}
                             <p style='font-size:12px;'><b>Fee:</b> Rs. $consultVal | <b>Follow-up:</b> $followUpDays</p>
                         """.trimIndent()
-                        return if (letterheadMode == "CUSTOM_PREPRINTED") {
-                            "<html><body style='font-family:sans-serif;padding-left:24px;padding-right:24px;padding-top:${topMm}mm;padding-bottom:${bottomMm}mm;'>$rxBody</body></html>"
-                        } else {
-                            "<html><body style='font-family:sans-serif;padding:24px;'><h2 style='color:#0D5C46;margin:0;'>$docName ($docQualification)</h2><p style='font-size:12px;'>Reg: $docRegNo | $clinicName - $clinicAddress | Ph: $clinicPhone</p>$rxBody<p style='margin-top:24px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p></body></html>"
+                        return when {
+                            letterheadMode == "GALLERY_IMAGE" && galleryLetterheadDataUri.isNotBlank() ->
+                                "<html><body style='font-family:sans-serif;padding:24px;'><div style='text-align:center;margin-bottom:10px;'><img src='$galleryLetterheadDataUri' style='max-width:100%;max-height:160px;'/></div>$rxBody<p style='margin-top:24px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p></body></html>"
+                            letterheadMode == "CUSTOM_PREPRINTED" ->
+                                "<html><body style='font-family:sans-serif;padding-left:24px;padding-right:24px;padding-top:${topMm}mm;padding-bottom:${bottomMm}mm;'>$rxBody</body></html>"
+                            else ->
+                                "<html><body style='font-family:sans-serif;padding:24px;'><h2 style='color:#0D5C46;margin:0;'>$docName ($docQualification)</h2><p style='font-size:12px;'>Reg: $docRegNo | $clinicName - $clinicAddress | Ph: $clinicPhone</p>$rxBody<p style='margin-top:24px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p></body></html>"
                         }
                     }
 
@@ -2884,7 +2890,11 @@ fun AyuMitraProApp(
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
                             Text(
-                                if (letterheadMode == "CUSTOM_PREPRINTED") "Mode: Pre-Printed Paper (${topMm}mm Top)" else "Mode: App Built-in Letterhead • Fee: ₹$consultVal",
+                                when (letterheadMode) {
+                                    "GALLERY_IMAGE" -> "Mode: Gallery Letterhead (${galleryLetterheadLabel.ifBlank { "Image Ready" }}) • Fee: ₹$consultVal"
+                                    "CUSTOM_PREPRINTED" -> "Mode: Pre-Printed Paper (${topMm}mm Top) • Fee: ₹$consultVal"
+                                    else -> "Mode: App Built-in Letterhead • Fee: ₹$consultVal"
+                                },
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.SemiBold,
@@ -2940,7 +2950,11 @@ fun AyuMitraProApp(
                                         Column(modifier = Modifier.padding(14.dp)) {
                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    if (letterheadMode == "CUSTOM_PREPRINTED") "OWN LETTERHEAD (${topMm}mm TOP)" else "APP DUMMY LETTERHEAD",
+                                                    when (letterheadMode) {
+                                                        "GALLERY_IMAGE" -> "GALLERY LETTERHEAD IMAGE"
+                                                        "CUSTOM_PREPRINTED" -> "OWN LETTERHEAD (${topMm}mm TOP)"
+                                                        else -> "APP DUMMY LETTERHEAD"
+                                                    },
                                                     fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46)
                                                 )
                                                 Button(
@@ -2950,14 +2964,24 @@ fun AyuMitraProApp(
                                                 ) { Text("Print / PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                             }
                                             Divider(thickness = 1.5.dp, color = Color(0xFF0D5C46), modifier = Modifier.padding(vertical = 6.dp))
-                                            if (letterheadMode == "CUSTOM_PREPRINTED") {
-                                                Text("[Top ${topMm}mm reserved for pre-printed letterhead]", fontSize = 11.sp, color = Color.Gray)
-                                                if (customClinicHeaderNote.isNotBlank()) Text(customClinicHeaderNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                            } else {
-                                                Text("$docName ($docQualification)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
-                                                Text("$docSpecialty | Reg: $docRegNo", fontSize = 11.sp)
-                                                Text("$clinicName - $clinicAddress | Ph: $clinicPhone", fontSize = 11.sp)
-                                                Text(clinicTiming, fontSize = 10.sp, color = Color.DarkGray)
+                                            when (letterheadMode) {
+                                                "GALLERY_IMAGE" -> {
+                                                    Text(
+                                                        if (galleryLetterheadLabel.isNotBlank()) "Attached Header: $galleryLetterheadLabel"
+                                                        else "Go to Fees & Letterhead tab -> Pick Image from Gallery",
+                                                        fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0)
+                                                    )
+                                                }
+                                                "CUSTOM_PREPRINTED" -> {
+                                                    Text("[Top ${topMm}mm reserved for pre-printed letterhead]", fontSize = 11.sp, color = Color.Gray)
+                                                    if (customClinicHeaderNote.isNotBlank()) Text(customClinicHeaderNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                                else -> {
+                                                    Text("$docName ($docQualification)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                                                    Text("$docSpecialty | Reg: $docRegNo", fontSize = 11.sp)
+                                                    Text("$clinicName - $clinicAddress | Ph: $clinicPhone", fontSize = 11.sp)
+                                                    Text(clinicTiming, fontSize = 10.sp, color = Color.DarkGray)
+                                                }
                                             }
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -3268,62 +3292,94 @@ fun AyuMitraProApp(
                                         }
                                     }
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                         FilterChip(
                                             selected = letterheadMode == "BUILTIN",
                                             onClick = { letterheadMode = "BUILTIN"; saveState() },
-                                            label = { Text("App Built-in Letterhead", fontSize = 11.sp) },
+                                            label = { Text("1. Built-in", fontSize = 10.sp) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        FilterChip(
+                                            selected = letterheadMode == "GALLERY_IMAGE",
+                                            onClick = { letterheadMode = "GALLERY_IMAGE"; saveState() },
+                                            label = { Text("2. Gallery Image", fontSize = 10.sp) },
                                             modifier = Modifier.weight(1f)
                                         )
                                         FilterChip(
                                             selected = letterheadMode == "CUSTOM_PREPRINTED",
                                             onClick = { letterheadMode = "CUSTOM_PREPRINTED"; saveState() },
-                                            label = { Text("Own Pre-Printed Paper", fontSize = 11.sp) },
+                                            label = { Text("3. Pre-Printed", fontSize = 10.sp) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    if (letterheadMode == "CUSTOM_PREPRINTED") {
-                                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
-                                            Column(modifier = Modifier.padding(12.dp)) {
-                                                Text("Doctor's Own Pre-Printed Paper Setup:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    OutlinedTextField(
-                                                        value = customTopMarginMm,
-                                                        onValueChange = { customTopMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
-                                                        label = { Text("Top Blank (mm)") },
-                                                        modifier = Modifier.weight(1f), singleLine = true
+                                    when (letterheadMode) {
+                                        "GALLERY_IMAGE" -> {
+                                            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
+                                                Column(modifier = Modifier.padding(14.dp)) {
+                                                    Text("Upload Letterpad Image from Phone Gallery:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
+                                                    Text(
+                                                        if (galleryLetterheadLabel.isNotBlank()) "Selected: $galleryLetterheadLabel"
+                                                        else "No image selected yet.",
+                                                        fontSize = 12.sp,
+                                                        modifier = Modifier.padding(vertical = 6.dp)
                                                     )
-                                                    OutlinedTextField(
-                                                        value = customBottomMarginMm,
-                                                        onValueChange = { customBottomMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
-                                                        label = { Text("Bottom Blank (mm)") },
-                                                        modifier = Modifier.weight(1f), singleLine = true
-                                                    )
+                                                    Button(
+                                                        onClick = {
+                                                            onPickLetterheadImage { fileName, dataUri ->
+                                                                galleryLetterheadLabel = fileName
+                                                                galleryLetterheadDataUri = dataUri
+                                                                statusBanner = "Gallery letterpad image attached!"
+                                                            }
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) { Text("Pick Letterpad from Gallery") }
                                                 }
-                                                OutlinedTextField(
-                                                    value = customClinicHeaderNote,
-                                                    onValueChange = { customClinicHeaderNote = it; saveState() },
-                                                    label = { Text("Optional Branch / Sub-Header Note") },
-                                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true
-                                                )
                                             }
                                         }
-                                    } else {
-                                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
-                                            Column(modifier = Modifier.padding(12.dp)) {
-                                                Text("App Built-in Letterhead Details:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
-                                                OutlinedTextField(value = docName, onValueChange = { docName = it; saveState() }, label = { Text("Doctor Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = docQualification, onValueChange = { docQualification = it; saveState() }, label = { Text("Qualification") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = docSpecialty, onValueChange = { docSpecialty = it; saveState() }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = docRegNo, onValueChange = { docRegNo = it; saveState() }, label = { Text("Council Reg. No.") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = clinicName, onValueChange = { clinicName = it; saveState() }, label = { Text("Clinic / Hospital Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = clinicAddress, onValueChange = { clinicAddress = it; saveState() }, label = { Text("Clinic Address") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = clinicPhone, onValueChange = { clinicPhone = it; saveState() }, label = { Text("Clinic Phone") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = clinicTiming, onValueChange = { clinicTiming = it; saveState() }, label = { Text("OPD Timing") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = digitalSignatureText, onValueChange = { digitalSignatureText = it; saveState() }, label = { Text("Digital Signature") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                                OutlinedTextField(value = upiPaymentId, onValueChange = { upiPaymentId = it; saveState() }, label = { Text("UPI ID") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                        "CUSTOM_PREPRINTED" -> {
+                                            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
+                                                Column(modifier = Modifier.padding(12.dp)) {
+                                                    Text("Doctor's Own Pre-Printed Paper Setup:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        OutlinedTextField(
+                                                            value = customTopMarginMm,
+                                                            onValueChange = { customTopMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
+                                                            label = { Text("Top Blank (mm)") },
+                                                            modifier = Modifier.weight(1f), singleLine = true
+                                                        )
+                                                        OutlinedTextField(
+                                                            value = customBottomMarginMm,
+                                                            onValueChange = { customBottomMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
+                                                            label = { Text("Bottom Blank (mm)") },
+                                                            modifier = Modifier.weight(1f), singleLine = true
+                                                        )
+                                                    }
+                                                    OutlinedTextField(
+                                                        value = customClinicHeaderNote,
+                                                        onValueChange = { customClinicHeaderNote = it; saveState() },
+                                                        label = { Text("Optional Branch / Sub-Header Note") },
+                                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
+                                                Column(modifier = Modifier.padding(12.dp)) {
+                                                    Text("App Built-in Letterhead Details:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
+                                                    OutlinedTextField(value = docName, onValueChange = { docName = it; saveState() }, label = { Text("Doctor Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = docQualification, onValueChange = { docQualification = it; saveState() }, label = { Text("Qualification") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = docSpecialty, onValueChange = { docSpecialty = it; saveState() }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = docRegNo, onValueChange = { docRegNo = it; saveState() }, label = { Text("Council Reg. No.") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = clinicName, onValueChange = { clinicName = it; saveState() }, label = { Text("Clinic / Hospital Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = clinicAddress, onValueChange = { clinicAddress = it; saveState() }, label = { Text("Clinic Address") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = clinicPhone, onValueChange = { clinicPhone = it; saveState() }, label = { Text("Clinic Phone") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = clinicTiming, onValueChange = { clinicTiming = it; saveState() }, label = { Text("OPD Timing") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = digitalSignatureText, onValueChange = { digitalSignatureText = it; saveState() }, label = { Text("Digital Signature") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                    OutlinedTextField(value = upiPaymentId, onValueChange = { upiPaymentId = it; saveState() }, label = { Text("UPI ID") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                }
                                             }
                                         }
                                     }
@@ -3878,3 +3934,4 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
+
