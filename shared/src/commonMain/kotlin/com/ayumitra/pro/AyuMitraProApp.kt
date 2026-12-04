@@ -71,6 +71,22 @@ data class ProQueueToken(
     val status: String
 )
 
+data class ProHospitalBed(
+    val bedId: String,
+    val wardType: String,
+    val dailyCharge: Int,
+    val patientName: String,
+    val daysAdmitted: Int,
+    val isOccupied: Boolean
+)
+
+data class ProPharmacyStock(
+    val drugName: String,
+    val batchNo: String,
+    val stockQty: Int,
+    val mrp: Int
+)
+
 private fun t(lang: String, mr: String, hi: String, en: String): String = when (lang) {
     "mr" -> mr
     "hi" -> hi
@@ -160,6 +176,24 @@ fun AyuMitraProApp(
         )
     }
 
+    val hospitalBeds = remember {
+        mutableStateListOf(
+            ProHospitalBed("GEN-01", "General Ward", 1200, "Suresh Patil", 2, true),
+            ProHospitalBed("GEN-02", "General Ward", 1200, "", 1, false),
+            ProHospitalBed("DLX-01", "Deluxe Room", 2800, "", 1, false),
+            ProHospitalBed("ICU-01", "ICU / Critical Care", 5500, "Anand Joshi", 3, true)
+        )
+    }
+
+    val pharmacyStock = remember {
+        mutableStateListOf(
+            ProPharmacyStock("Tab. Paracetamol 650mg", "B-204", 140, 32),
+            ProPharmacyStock("Tab. Amoxicillin 500mg + Clavulanic Acid", "B-118", 8, 185),
+            ProPharmacyStock("Avipattikar Churna (100g)", "AY-09", 24, 110),
+            ProPharmacyStock("Arsenicum Album 200C", "HM-44", 6, 95)
+        )
+    }
+
     fun saveState() {
         val payload = listOf(
             lang,
@@ -185,11 +219,12 @@ fun AyuMitraProApp(
             customBottomMarginMm,
             customClinicHeaderNote
         ).joinToString("||")
-        onSavePersistentState("AYUPRO_Q_V1##$payload")
+        onSavePersistentState("AYUPRO_IPD_V1##$payload")
     }
 
     LaunchedEffect(initialSavedState) {
         val raw = when {
+            initialSavedState.startsWith("AYUPRO_IPD_V1##") -> initialSavedState.removePrefix("AYUPRO_IPD_V1##")
             initialSavedState.startsWith("AYUPRO_Q_V1##") -> initialSavedState.removePrefix("AYUPRO_Q_V1##")
             initialSavedState.startsWith("AYUPRO_LH_V1##") -> initialSavedState.removePrefix("AYUPRO_LH_V1##")
             else -> ""
@@ -223,6 +258,29 @@ fun AyuMitraProApp(
         }
     }
 
+    fun buildIpdDischargeHtml(bed: ProHospitalBed): String {
+        val bedTotal = bed.dailyCharge * bed.daysAdmitted
+        return """
+            <html><body style='font-family:sans-serif;padding:28px;'>
+            <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;'>
+              <h2 style='color:#0D5C46;margin:0;'>$clinicName - IPD DISCHARGE SUMMARY</h2>
+              <p style='margin:2px 0;font-size:13px;'><b>Consultant:</b> $docName ($docQualification) | Reg: $docRegNo</p>
+              <p style='margin:2px 0;font-size:12px;'>$clinicAddress | Ph: $clinicPhone</p>
+            </div>
+            <div style='background:#F1F8E9;padding:12px;margin:14px 0;border-radius:6px;font-size:13px;'>
+              <b>Patient Name:</b> ${bed.patientName}<br/>
+              <b>Ward / Bed ID:</b> ${bed.wardType} (${bed.bedId})<br/>
+              <b>Duration of Stay:</b> ${bed.daysAdmitted} Days @ Rs. ${bed.dailyCharge}/day<br/>
+              <b>Condition at Discharge:</b> Stable & Improved
+            </div>
+            <div style='border:1px solid #ccc;padding:12px;border-radius:6px;font-size:14px;'>
+              <b>IPD Final Bill:</b> Rs. $bedTotal
+            </div>
+            <p style='margin-top:36px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p>
+            </body></html>
+        """.trimIndent()
+    }
+
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = Color(0xFF0D5C46),
@@ -232,6 +290,120 @@ fun AyuMitraProApp(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (activePortal) {
+                "PHARMACY_IPD" -> {
+                    var newDrugName by remember { mutableStateOf("") }
+                    var newDrugQty by remember { mutableStateOf("") }
+                    var newDrugMrp by remember { mutableStateOf("") }
+                    var admitName by remember { mutableStateOf("") }
+                    var admitDays by remember { mutableStateOf("2") }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Pharmacy & IPD Ward",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "DOCTOR" }) {
+                                    Text("<- Back")
+                                }
+                            }
+                            Text("Pharmacy Stock & Low-Stock Alert:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(value = newDrugName, onValueChange = { newDrugName = it }, label = { Text("Medicine Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = newDrugQty, onValueChange = { newDrugQty = it.filter { c -> c.isDigit() } }, label = { Text("Qty") }, modifier = Modifier.weight(1f), singleLine = true)
+                                OutlinedTextField(value = newDrugMrp, onValueChange = { newDrugMrp = it.filter { c -> c.isDigit() } }, label = { Text("MRP (Rs.)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            }
+                            Button(
+                                onClick = {
+                                    val q = newDrugQty.toIntOrNull() ?: 0
+                                    val m = newDrugMrp.toIntOrNull() ?: 0
+                                    if (newDrugName.isNotBlank() && q > 0) {
+                                        pharmacyStock.add(0, ProPharmacyStock(newDrugName.trim(), "NEW-26", q, m))
+                                        newDrugName = ""; newDrugQty = ""; newDrugMrp = ""
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            ) { Text("+ Add Medicine to Stock") }
+                        }
+
+                        itemsIndexed(pharmacyStock) { idx, item ->
+                            val low = item.stockQty <= 10
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                colors = CardDefaults.cardColors(containerColor = if (low) Color(0xFFFFEBEE) else Color.White)
+                            ) {
+                                Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.drugName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(
+                                            "Stock: ${item.stockQty} | MRP: Rs. ${item.mrp} ${if (low) "LOW STOCK!" else ""}",
+                                            fontSize = 11.sp,
+                                            color = if (low) MaterialTheme.colorScheme.error else Color.DarkGray,
+                                            fontWeight = if (low) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                    OutlinedButton(onClick = { pharmacyStock[idx] = item.copy(stockQty = item.stockQty + 20) }) {
+                                        Text("+20", fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Divider(thickness = 1.dp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("IPD Ward Beds & Discharge:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.secondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                OutlinedTextField(value = admitName, onValueChange = { admitName = it }, label = { Text("Patient Name") }, modifier = Modifier.weight(2f), singleLine = true)
+                                OutlinedTextField(value = admitDays, onValueChange = { admitDays = it.filter { c -> c.isDigit() } }, label = { Text("Days") }, modifier = Modifier.weight(1f), singleLine = true)
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+
+                        itemsIndexed(hospitalBeds) { idx, bed ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                colors = CardDefaults.cardColors(containerColor = if (bed.isOccupied) Color(0xFFFFF3E0) else Color(0xFFE8F5E9))
+                            ) {
+                                Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${bed.bedId} - ${bed.wardType} (Rs. ${bed.dailyCharge}/d)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text(
+                                            if (bed.isOccupied) "Patient: ${bed.patientName} (${bed.daysAdmitted}d = Rs. ${bed.dailyCharge * bed.daysAdmitted})"
+                                            else "AVAILABLE",
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    if (bed.isOccupied) {
+                                        OutlinedButton(onClick = {
+                                            onPrintLetterheadHtml(buildIpdDischargeHtml(bed))
+                                            hospitalBeds[idx] = bed.copy(patientName = "", daysAdmitted = 1, isOccupied = false)
+                                        }) { Text("Discharge", fontSize = 10.sp) }
+                                    } else {
+                                        Button(onClick = {
+                                            val pt = admitName.ifBlank { "Admitted Patient" }
+                                            val d = admitDays.toIntOrNull() ?: 1
+                                            hospitalBeds[idx] = bed.copy(patientName = pt, daysAdmitted = d, isOccupied = true)
+                                            admitName = ""
+                                        }) { Text("Admit", fontSize = 11.sp) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "TV_DISPLAY" -> {
                     val currentToken = opdQueue.firstOrNull { it.status == "In Cabin" } ?: opdQueue.firstOrNull()
                     val waitingList = opdQueue.filter { it != currentToken }
@@ -391,8 +563,8 @@ fun AyuMitraProApp(
                                         fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                OutlinedButton(onClick = { activePortal = "RECEPTION" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                    Text("Queue (${opdQueue.size})", fontSize = 11.sp)
+                                OutlinedButton(onClick = { activePortal = "PHARMACY_IPD" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                    Text("IPD/Stock", fontSize = 11.sp)
                                 }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
@@ -618,7 +790,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • Queue & TV Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • IPD & Stock Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -630,6 +802,7 @@ fun AyuMitraProApp(
                             Button(onClick = { activePortal = "DOCTOR" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Doctor Cabin") }
                             OutlinedButton(onClick = { activePortal = "RECEPTION" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("OPD Queue & Reception") }
                             OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Smart Waiting Room TV") }
+                            OutlinedButton(onClick = { activePortal = "PHARMACY_IPD" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Pharmacy Stock & IPD Beds") }
                             TextButton(onClick = { isOwnerMode = false; activePortal = "LOGIN" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Logout") }
                         }
                     }
@@ -810,4 +983,3 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
-
