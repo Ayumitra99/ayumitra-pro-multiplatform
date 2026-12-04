@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -673,7 +674,7 @@ fun AyuMitraProApp(
                                     onClick = {
                                         if (lName.isNotBlank() && lCity.isNotBlank()) {
                                             val finalTests = if (draftTests.isEmpty()) listOf(ProLabTestPrice("CBC", 300, "4 Hours")) else draftTests.toList()
-                                            labs.add(0, ProSubscribedLab(lName, lCity, lPhone, true, finalTests))
+                                            pathologyLabs.add(0, ProSubscribedLab(lName, lCity, lPhone, true, finalTests))
                                             draftTests.clear(); lName = ""; lCity = ""; lPhone = ""
                                             msg = "Pathology Lab & Rates listed!"
                                         }
@@ -1444,4 +1445,3 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
-
