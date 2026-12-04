@@ -2602,3 +2602,4 @@ fun AyuMitraProApp(
                             "<tr><td>${index + 1}</td><td><b>${item.name}</b></td><td>${item.dose}</td><td>${item.timing}</td><td>${item.duration}</td><td>${item.instruction}</td></tr>"
                         }.joinToString("")
                         
+
