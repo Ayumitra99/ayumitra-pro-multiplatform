@@ -93,6 +93,63 @@ private fun t(lang: String, mr: String, hi: String, en: String): String = when (
     else -> en
 }
 
+private fun suggestDiagnosisForComplaint(complaints: String): String {
+    val c = complaints.lowercase()
+    return when {
+        c.contains("fever") || c.contains("cough") || c.contains("cold") || c.contains("ताप") || c.contains("खोकला") ->
+            "[J06.9] Acute Viral Upper Respiratory Tract Infection"
+        c.contains("acid") || c.contains("burn") || c.contains("gas") || c.contains("पित्त") || c.contains("जळजळ") ->
+            "[K21.9] Urdhwaga Amlapitta / GERD"
+        c.contains("joint") || c.contains("knee") || c.contains("pain") || c.contains("सांधे") ->
+            "[M19.9] Sandhivata (Osteoarthritis)"
+        c.contains("tooth") || c.contains("dental") || c.contains("दाता") ->
+            "[K04.4] Acute Periapical Periodontitis"
+        c.contains("sugar") || c.contains("thirst") || c.contains("मधुमेह") ->
+            "[E11] Type 2 Diabetes Mellitus"
+        c.contains("bp") || c.contains("hypertension") || c.contains("रक्तदाब") ->
+            "[I10] Essential Hypertension"
+        else -> ""
+    }
+}
+
+private fun suggestTestsForComplaint(complaints: String): String {
+    val c = complaints.lowercase()
+    return when {
+        c.contains("fever") || c.contains("cough") || c.contains("cold") || c.contains("ताप") || c.contains("खोकला") ->
+            "CBC, CRP, Throat Swab"
+        c.contains("acid") || c.contains("burn") || c.contains("gas") || c.contains("पित्त") || c.contains("जळजळ") ->
+            "LFT, H. Pylori Test"
+        c.contains("joint") || c.contains("knee") || c.contains("pain") || c.contains("सांधे") ->
+            "Serum Uric Acid, Vitamin D3, X-Ray Joint"
+        c.contains("tooth") || c.contains("dental") || c.contains("दाता") ->
+            "IOPA Dental X-Ray / OPG"
+        c.contains("sugar") || c.contains("thirst") || c.contains("मधुमेह") ->
+            "Fasting/PP Blood Sugar, HbA1c, Urine Routine"
+        c.contains("bp") || c.contains("hypertension") || c.contains("रक्तदाब") ->
+            "ECG, Lipid Profile, KFT"
+        else -> ""
+    }
+}
+
+private fun suggestDietForComplaint(complaints: String): String {
+    val c = complaints.lowercase()
+    return when {
+        c.contains("fever") || c.contains("cough") || c.contains("cold") || c.contains("ताप") || c.contains("खोकला") ->
+            "कोमट पाणी पिणे, वाफ घेणे, थंड पदार्थ व आईस्क्रीम टाळणे."
+        c.contains("acid") || c.contains("burn") || c.contains("gas") || c.contains("पित्त") || c.contains("जळजळ") ->
+            "तिखट-तेलकट, आंबट पदार्थ व चहा-कॉफी टाळणे; वेळेवर सात्त्विक जेवण घेणे."
+        c.contains("joint") || c.contains("knee") || c.contains("pain") || c.contains("सांधे") ->
+            "गरम पाण्याने शेक घेणे, हलका व्यायाम करणे, वातूळ पदार्थ टाळणे."
+        c.contains("tooth") || c.contains("dental") || c.contains("दाता") ->
+            "कोमट मीठाच्या पाण्याने गुळण्या करणे, कडक व अतिथंड पदार्थ टाळणे."
+        c.contains("sugar") || c.contains("thirst") || c.contains("मधुमेह") ->
+            "साखर, गूळ, मैदा व गोड पदार्थ पूर्ण टाळणे; रोज ४० मिनिटे चालणे."
+        c.contains("bp") || c.contains("hypertension") || c.contains("रक्तदाब") ->
+            "आहारात मीठ कमी करणे, तळलेले पदार्थ टाळणे, नियमित प्राणायाम करणे."
+        else -> ""
+    }
+}
+
 @Composable
 fun AyuMitraProApp(
     initialSavedState: String = "",
@@ -219,11 +276,12 @@ fun AyuMitraProApp(
             customBottomMarginMm,
             customClinicHeaderNote
         ).joinToString("||")
-        onSavePersistentState("AYUPRO_IPD_V1##$payload")
+        onSavePersistentState("AYUPRO_AI_V1##$payload")
     }
 
     LaunchedEffect(initialSavedState) {
         val raw = when {
+            initialSavedState.startsWith("AYUPRO_AI_V1##") -> initialSavedState.removePrefix("AYUPRO_AI_V1##")
             initialSavedState.startsWith("AYUPRO_IPD_V1##") -> initialSavedState.removePrefix("AYUPRO_IPD_V1##")
             initialSavedState.startsWith("AYUPRO_Q_V1##") -> initialSavedState.removePrefix("AYUPRO_Q_V1##")
             initialSavedState.startsWith("AYUPRO_LH_V1##") -> initialSavedState.removePrefix("AYUPRO_LH_V1##")
@@ -277,6 +335,20 @@ fun AyuMitraProApp(
               <b>IPD Final Bill:</b> Rs. $bedTotal
             </div>
             <p style='margin-top:36px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p>
+            </body></html>
+        """.trimIndent()
+    }
+
+    fun buildCertificateHtml(certTitle: String, certBody: String): String {
+        return """
+            <html><body style='font-family:sans-serif;padding:30px;'>
+            <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;'>
+              <h2 style='color:#0D5C46;margin:0;'>$docName ($docQualification)</h2>
+              <p style='margin:2px 0;font-size:13px;'><b>Reg. No:</b> $docRegNo | <b>$clinicName</b>, $clinicAddress | Ph: $clinicPhone</p>
+            </div>
+            <h2 style='text-align:center;text-decoration:underline;margin-top:24px;color:#0D5C46;'>$certTitle</h2>
+            <p style='font-size:15px;line-height:1.8;margin-top:20px;'>$certBody</p>
+            <p style='margin-top:50px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b><br/>Reg. No: $docRegNo</p>
             </body></html>
         """.trimIndent()
     }
@@ -510,9 +582,11 @@ fun AyuMitraProApp(
                     var patAgeSex by remember { mutableStateOf("") }
                     var bpVal by remember { mutableStateOf("120/80") }
                     var sugarVal by remember { mutableStateOf("98 mg/dL") }
+                    var chiefComplaints by remember { mutableStateOf("") }
                     var diagnosis by remember { mutableStateOf("") }
                     var advisedTests by remember { mutableStateOf("") }
                     var pathyaDiet by remember { mutableStateOf("कोमट पाणी पिणे, हलका सात्त्विक आहार घेणे.") }
+                    var followUpDays by remember { mutableStateOf("5 Days") }
                     val rxDrugs = remember { mutableStateListOf<ProMedicineItem>() }
                     var medName by remember { mutableStateOf("") }
                     var medDose by remember { mutableStateOf("1 Tab") }
@@ -524,6 +598,9 @@ fun AyuMitraProApp(
                     val consultVal = defaultConsultFee.toIntOrNull() ?: 400
                     val topMm = customTopMarginMm.toIntOrNull() ?: 65
                     val bottomMm = customBottomMarginMm.toIntOrNull() ?: 35
+                    val aiDiag = suggestDiagnosisForComplaint(chiefComplaints)
+                    val aiTests = suggestTestsForComplaint(chiefComplaints)
+                    val aiDiet = suggestDietForComplaint(chiefComplaints)
 
                     fun buildHtmlForSelectedLetterhead(): String {
                         val medRows = rxDrugs.mapIndexed { index, item ->
@@ -533,6 +610,7 @@ fun AyuMitraProApp(
                             <div style='background:#F1F8E9;padding:10px;margin:10px 0;border-radius:6px;font-size:13px;'>
                               <b>Patient:</b> ${patName.ifBlank { "Patient" }} (${patAgeSex.ifBlank { "-" }}) | <b>Mobile:</b> $patMobile<br/>
                               <b>Vitals:</b> BP: $bpVal | Sugar: $sugarVal<br/>
+                              ${if (chiefComplaints.isNotBlank()) "<b>C/O:</b> $chiefComplaints<br/>" else ""}
                               <b>Diagnosis:</b> $diagnosis
                             </div>
                             <h3>Rx Prescription</h3>
@@ -542,7 +620,7 @@ fun AyuMitraProApp(
                             </table>
                             ${if (advisedTests.isNotBlank()) "<p style='font-size:12px;'><b>Advised Tests:</b> $advisedTests</p>" else ""}
                             ${if (pathyaDiet.isNotBlank()) "<p style='font-size:12px;'><b>Diet / Care:</b> $pathyaDiet</p>" else ""}
-                            <p style='font-size:12px;'><b>Fee:</b> Rs. $consultVal</p>
+                            <p style='font-size:12px;'><b>Fee:</b> Rs. $consultVal | <b>Follow-up:</b> $followUpDays</p>
                         """.trimIndent()
                         return if (letterheadMode == "CUSTOM_PREPRINTED") {
                             "<html><body style='font-family:sans-serif;padding-left:24px;padding-right:24px;padding-top:${topMm}mm;padding-bottom:${bottomMm}mm;'>$rxBody</body></html>"
@@ -569,7 +647,7 @@ fun AyuMitraProApp(
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
                             TabRow(selectedTabIndex = docTab) {
-                                Tab(selected = docTab == 0, onClick = { docTab = 0 }, text = { Text("Rx & Preview", fontSize = 12.sp) })
+                                Tab(selected = docTab == 0, onClick = { docTab = 0 }, text = { Text("Rx + AI Co-Pilot", fontSize = 12.sp) })
                                 Tab(selected = docTab == 1, onClick = { docTab = 1 }, text = { Text("Letterhead Setup", fontSize = 12.sp) })
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -611,6 +689,7 @@ fun AyuMitraProApp(
                                             Column(modifier = Modifier.padding(8.dp)) {
                                                 Text("Patient: ${patName.ifBlank { "____________" }} | Age/Sex: ${patAgeSex.ifBlank { "-" }}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                 Text("BP: $bpVal | Sugar: $sugarVal", fontSize = 11.sp)
+                                                if (chiefComplaints.isNotBlank()) Text("C/O: $chiefComplaints", fontSize = 11.sp)
                                                 if (diagnosis.isNotBlank()) Text("Diagnosis: $diagnosis", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                                             }
                                         }
@@ -625,12 +704,43 @@ fun AyuMitraProApp(
                                             }
                                         }
                                         if (rxDrugs.isEmpty()) Text("Tap a Template below or add medicine...", fontSize = 11.sp, color = Color.Gray)
+                                        if (advisedTests.isNotBlank()) {
+                                            Text("Tests: $advisedTests", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0), modifier = Modifier.padding(top = 4.dp))
+                                        }
                                         Divider(thickness = 1.dp, modifier = Modifier.padding(vertical = 6.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Fee: Rs. $consultVal", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
                                             Text(if (letterheadMode == "BUILTIN") digitalSignatureText else "[Bottom ${bottomMm}mm reserved]", fontSize = 10.sp, color = Color(0xFF0D5C46))
                                         }
                                     }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("1-Tap Medical Certificates:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val pt = patName.ifBlank { "Mr./Ms. Patient" }
+                                            onPrintLetterheadHtml(buildCertificateHtml("MEDICAL FITNESS CERTIFICATE", "This is to certify that <b>$pt</b> (${patAgeSex.ifBlank { "Adult" }}) has been examined and found <b>MEDICALLY FIT</b>."))
+                                        },
+                                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
+                                    ) { Text("Fitness", fontSize = 10.sp) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val pt = patName.ifBlank { "Mr./Ms. Patient" }
+                                            val dg = diagnosis.ifBlank { "Acute Illness" }
+                                            onPrintLetterheadHtml(buildCertificateHtml("SICK LEAVE CERTIFICATE", "This is to certify that <b>$pt</b> is under treatment for <b>$dg</b> and advised rest for <b>$followUpDays</b>."))
+                                        },
+                                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
+                                    ) { Text("Sick Leave", fontSize = 10.sp) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val pt = patName.ifBlank { "Mr./Ms. Patient" }
+                                            val dg = diagnosis.ifBlank { "Specialist Opinion" }
+                                            onPrintLetterheadHtml(buildCertificateHtml("SPECIALIST REFERRAL", "Kindly evaluate <b>$pt</b> referred for <b>$dg</b>. BP: $bpVal, Sugar: $sugarVal."))
+                                        },
+                                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
+                                    ) { Text("Referral", fontSize = 10.sp) }
                                 }
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -665,11 +775,35 @@ fun AyuMitraProApp(
                                     OutlinedTextField(value = sugarVal, onValueChange = { sugarVal = it }, label = { Text("Sugar") }, modifier = Modifier.weight(1f), singleLine = true)
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = diagnosis, onValueChange = { diagnosis = it }, label = { Text("Diagnosis") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                OutlinedTextField(value = chiefComplaints, onValueChange = { chiefComplaints = it }, label = { Text("Chief Complaints (Fever, Acidity, Sugar, BP, Joint Pain...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
+                                if (aiDiag.isNotEmpty() && diagnosis != aiDiag) {
+                                    Card(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
+                                        Row(modifier = Modifier.padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("AI Co-Pilot Suggestion:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF1565C0))
+                                                Text(aiDiag, fontSize = 11.sp)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    diagnosis = aiDiag
+                                                    if (advisedTests.isBlank()) advisedTests = aiTests
+                                                    if (aiDiet.isNotBlank()) pathyaDiet = aiDiet
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(30.dp)
+                                            ) { Text("Apply All", fontSize = 10.sp) }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = diagnosis, onValueChange = { diagnosis = it }, label = { Text("Diagnosis (ICD-10)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 OutlinedTextField(value = advisedTests, onValueChange = { advisedTests = it }, label = { Text("Advised Tests") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 OutlinedTextField(value = pathyaDiet, onValueChange = { pathyaDiet = it }, label = { Text("Diet / Pathya") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = followUpDays, onValueChange = { followUpDays = it }, label = { Text("Follow-up / Rest Days") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -790,7 +924,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • IPD & Stock Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • AI & Certificates Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -983,3 +1117,4 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
+
