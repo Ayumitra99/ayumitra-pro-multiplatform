@@ -208,6 +208,40 @@ data class ProFamilyMember(
     val healthNote: String
 )
 
+data class ProBranchSchedule(
+    val id: String,
+    val branchName: String,
+    val doctorName: String,
+    val days: String,
+    val timing: String,
+    val avgMinsPerToken: Int,
+    val active: Boolean
+)
+
+data class ProHealthLogEntry(
+    val id: String,
+    val entryType: String,
+    val title: String,
+    val detail: String,
+    val dateTag: String
+)
+
+data class ProInsuranceClaim(
+    val claimId: String,
+    val patientName: String,
+    val tpaProvider: String,
+    val policyNo: String,
+    val claimAmount: Int,
+    val status: String
+)
+
+data class ProAuditShiftEntry(
+    val id: String,
+    val roleOrStaff: String,
+    val actionOrShift: String,
+    val timestampLabel: String
+)
+
 private fun t(lang: String, mr: String, hi: String, en: String): String = when (lang) {
     "mr" -> mr
     "hi" -> hi
@@ -331,6 +365,34 @@ fun AyuMitraProApp(
 
     var sessionPatientName by remember { mutableStateOf("") }
     var sessionPatientMobile by remember { mutableStateOf("") }
+
+    val branchSchedules = remember {
+        mutableStateListOf(
+            ProBranchSchedule("BR-1", "Nagpur Main Branch", "Dr. Vaibhav Halge", "Mon - Sat", "10 AM - 2 PM, 6 PM - 9 PM", 12, true),
+            ProBranchSchedule("BR-2", "Pune Branch", "Dr. Ananya Deshpande", "Mon - Fri", "11 AM - 7 PM", 15, true)
+        )
+    }
+
+    val healthLogs = remember {
+        mutableStateListOf(
+            ProHealthLogEntry("HL-1", "Vitals", "BP 120/80 | Fasting Sugar 96 mg/dL", "Wt: 70 kg | Temp: 98.4 F", "Today"),
+            ProHealthLogEntry("HL-2", "Lab Report", "CBC & HbA1c Report Uploaded", "All parameters within reference range", "Recent"),
+            ProHealthLogEntry("HL-3", "Vaccination", "Tetanus / Influenza Booster", "Dose Completed & Verified", "2026")
+        )
+    }
+
+    val insuranceClaims = remember {
+        mutableStateListOf(
+            ProInsuranceClaim("CLM-901", "Rahul Deshmukh", "Star Health TPA", "POL-778899", 15000, "Pre-Auth Approved")
+        )
+    }
+
+    val auditShiftEntries = remember {
+        mutableStateListOf(
+            ProAuditShiftEntry("AUD-1", "Owner (976350)", "System initialized & modules active", "Shift A"),
+            ProAuditShiftEntry("AUD-2", "Reception Desk", "Morning Shift (09:00 AM - 02:00 PM)", "Active")
+        )
+    }
 
     val familyMembers = remember {
         mutableStateListOf(
@@ -532,6 +594,10 @@ fun AyuMitraProApp(
 
     val emrRecords = remember { mutableStateListOf<ProPatientEmrRecord>() }
 
+    fun recordAudit(actor: String, summary: String) {
+        auditShiftEntries.add(0, ProAuditShiftEntry("AUD-${auditShiftEntries.size + 1}", actor, summary, "Live"))
+    }
+
     fun serializeBackup(): String {
         val header = listOf(
             lang,
@@ -722,6 +788,219 @@ fun AyuMitraProApp(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (activePortal) {
+                "CLINIC_OPS_SUITE" -> {
+                    var opsTab by remember { mutableStateOf(0) }
+                    var brName by remember { mutableStateOf("") }
+                    var brDoc by remember { mutableStateOf(docName) }
+                    var brDays by remember { mutableStateOf("Mon - Sat") }
+                    var brTiming by remember { mutableStateOf("10 AM - 6 PM") }
+                    var brMins by remember { mutableStateOf("12") }
+                    var opsBanner by remember { mutableStateOf("") }
+
+                    var logType by remember { mutableStateOf("Vitals") }
+                    var logTitle by remember { mutableStateOf("") }
+                    var logDetail by remember { mutableStateOf("") }
+
+                    var clmPatient by remember { mutableStateOf(sessionPatientName.ifBlank { "Patient" }) }
+                    var clmTpa by remember { mutableStateOf("Cashless TPA") }
+                    var clmPolicy by remember { mutableStateOf("") }
+                    var clmAmtText by remember { mutableStateOf("10000") }
+
+                    var shiftActor by remember { mutableStateOf("Reception Desk") }
+                    var shiftText by remember { mutableStateOf("Evening Shift (04:00 PM - 09:30 PM)") }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Schedules, Reports, TPA & Audit",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { activePortal = previousPortal }) {
+                                    Text("<- Back")
+                                }
+                            }
+                            ScrollableTabRow(selectedTabIndex = opsTab, edgePadding = 0.dp) {
+                                Tab(selected = opsTab == 0, onClick = { opsTab = 0; opsBanner = "" }, text = { Text("Schedules & Wait", fontSize = 11.sp) })
+                                Tab(selected = opsTab == 1, onClick = { opsTab = 1; opsBanner = "" }, text = { Text("Vitals/Labs/Vac", fontSize = 11.sp) })
+                                Tab(selected = opsTab == 2, onClick = { opsTab = 2; opsBanner = "" }, text = { Text("TPA / Claims", fontSize = 11.sp) })
+                                Tab(selected = opsTab == 3, onClick = { opsTab = 3; opsBanner = "" }, text = { Text("Audit & Shifts", fontSize = 11.sp) })
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            if (opsBanner.isNotEmpty()) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                    Text(opsBanner, modifier = Modifier.padding(12.dp), color = Color(0xFF1B5E20), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        when (opsTab) {
+                            0 -> {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("Multi-Doctor / Multi-Branch Schedule & Wait Time:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                                            OutlinedTextField(value = brName, onValueChange = { brName = it }, label = { Text("Branch Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            OutlinedTextField(value = brDoc, onValueChange = { brDoc = it }, label = { Text("Doctor Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                                OutlinedTextField(value = brDays, onValueChange = { brDays = it }, label = { Text("Days") }, modifier = Modifier.weight(1f), singleLine = true)
+                                                OutlinedTextField(value = brMins, onValueChange = { brMins = it.filter { ch -> ch.isDigit() } }, label = { Text("Mins/Token") }, modifier = Modifier.weight(1f), singleLine = true)
+                                            }
+                                            OutlinedTextField(value = brTiming, onValueChange = { brTiming = it }, label = { Text("Timing") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            Button(
+                                                onClick = {
+                                                    if (brName.isNotBlank()) {
+                                                        val m = (brMins.toIntOrNull() ?: 12).coerceAtLeast(1)
+                                                        branchSchedules.add(0, ProBranchSchedule("BR-${branchSchedules.size + 1}", brName.trim(), brDoc.trim(), brDays.trim(), brTiming.trim(), m, true))
+                                                        recordAudit(docName, "Added schedule for ${brName.trim()}")
+                                                        brName = ""
+                                                        opsBanner = "Branch schedule added!"
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                            ) { Text("+ Add Branch Schedule") }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                                itemsIndexed(branchSchedules) { idx, sch ->
+                                    val estWait = opdQueue.size * sch.avgMinsPerToken
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("${sch.branchName} • ${sch.doctorName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                Text("${sch.days} | ${sch.timing}", fontSize = 11.sp)
+                                                Text("Est. Wait: ~$estWait mins (${opdQueue.size} in queue @ ${sch.avgMinsPerToken}m)", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            Switch(checked = sch.active, onCheckedChange = { branchSchedules[idx] = sch.copy(active = it) })
+                                        }
+                                    }
+                                }
+                            }
+
+                            1 -> {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("Add Lab Report, Vitals Trend or Vaccination:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                                                listOf("Vitals", "Lab Report", "Vaccination").forEach { tp ->
+                                                    FilterChip(selected = logType == tp, onClick = { logType = tp }, label = { Text(tp, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                            OutlinedTextField(value = logTitle, onValueChange = { logTitle = it }, label = { Text("Title (e.g. BP 124/82 / CBC / Vaccine)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                            OutlinedTextField(value = logDetail, onValueChange = { logDetail = it }, label = { Text("Details / Notes") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            Button(
+                                                onClick = {
+                                                    if (logTitle.isNotBlank()) {
+                                                        healthLogs.add(0, ProHealthLogEntry("HL-${healthLogs.size + 1}", logType, logTitle.trim(), logDetail.trim(), "Logged"))
+                                                        recordAudit(sessionPatientName.ifBlank { "User" }, "Added $logType: ${logTitle.trim()}")
+                                                        logTitle = ""; logDetail = ""
+                                                        opsBanner = "$logType entry saved!"
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                            ) { Text("+ Save $logType") }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                                items(healthLogs) { hl ->
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text("[${hl.entryType}] ${hl.title}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text("${hl.detail} (${hl.dateTag})", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+
+                            2 -> {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("Insurance / TPA Claim Readiness:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                                            OutlinedTextField(value = clmPatient, onValueChange = { clmPatient = it }, label = { Text("Patient Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            OutlinedTextField(value = clmTpa, onValueChange = { clmTpa = it }, label = { Text("Insurer / TPA Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                                OutlinedTextField(value = clmPolicy, onValueChange = { clmPolicy = it }, label = { Text("Policy No.") }, modifier = Modifier.weight(1f), singleLine = true)
+                                                OutlinedTextField(value = clmAmtText, onValueChange = { clmAmtText = it.filter { ch -> ch.isDigit() } }, label = { Text("Est. Amt (Rs.)") }, modifier = Modifier.weight(1f), singleLine = true)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    val amt = clmAmtText.toIntOrNull() ?: 0
+                                                    if (clmPatient.isNotBlank() && amt > 0) {
+                                                        insuranceClaims.add(0, ProInsuranceClaim("CLM-${insuranceClaims.size + 901}", clmPatient.trim(), clmTpa.trim(), clmPolicy.trim().ifBlank { "N/A" }, amt, "Submitted for Pre-Auth"))
+                                                        recordAudit(docName, "Created TPA claim for ${clmPatient.trim()}")
+                                                        clmPolicy = ""
+                                                        opsBanner = "Insurance / TPA claim entry created!"
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                            ) { Text("+ Add TPA Claim") }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                                itemsIndexed(insuranceClaims) { idx, ic ->
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("${ic.claimId} • ${ic.patientName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                Text("${ic.tpaProvider} | Policy: ${ic.policyNo} | Rs. ${ic.claimAmount}", fontSize = 11.sp)
+                                                Text("Status: ${ic.status}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            OutlinedButton(onClick = {
+                                                insuranceClaims[idx] = ic.copy(status = "Approved / Settled")
+                                                recordAudit(docName, "Approved claim ${ic.claimId}")
+                                            }) { Text("Approve", fontSize = 10.sp) }
+                                        }
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("Staff Shift & Audit Trail:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                            OutlinedTextField(value = shiftActor, onValueChange = { shiftActor = it }, label = { Text("Staff / Role") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            OutlinedTextField(value = shiftText, onValueChange = { shiftText = it }, label = { Text("Shift or Audit Note") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            Button(
+                                                onClick = {
+                                                    if (shiftText.isNotBlank()) {
+                                                        recordAudit(shiftActor.trim().ifBlank { "Staff" }, shiftText.trim())
+                                                        opsBanner = "Shift / Audit entry logged!"
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                            ) { Text("+ Log Shift / Audit Entry") }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                                items(auditShiftEntries) { ae ->
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text("${ae.roleOrStaff} (${ae.timestampLabel})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                                            Text(ae.actionOrShift, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "FAMILY_VAULT" -> {
                     var famName by remember { mutableStateOf("") }
                     var famRel by remember { mutableStateOf("Spouse / Child") }
@@ -1490,22 +1769,26 @@ fun AyuMitraProApp(
                             ) {
                                 Text(
                                     t(lang, "रुग्ण आरोग्य व अपॉइंटमेंट हब", "मरीज़ स्वास्थ्य और अपॉइंटमेंट हब", "Patient Care & Booking Hub"),
-                                    fontSize = 18.sp,
+                                    fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedButton(
+                                    onClick = { previousPortal = "PATIENT"; activePortal = "CLINIC_OPS_SUITE" },
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
+                                ) { Text("Health/TPA", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "FAMILY_VAULT" },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
                                 ) { Text("Family", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "CARE_SERVICES" },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
                                 ) { Text("Order/Lab", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "TELECONSULT" },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
                                 ) { Text("Call/Chat", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) {
                                     Text("<- Back")
@@ -1947,6 +2230,7 @@ fun AyuMitraProApp(
                                     if (bed.isOccupied) {
                                         OutlinedButton(onClick = {
                                             onPrintLetterheadHtml(buildIpdDischargeHtml(bed))
+                                            recordAudit(docName, "Discharged IPD ${bed.patientName} (${bed.bedId})")
                                             hospitalBeds[idx] = bed.copy(patientName = "", daysAdmitted = 1, isOccupied = false)
                                             saveState()
                                         }) { Text("Discharge", fontSize = 10.sp) }
@@ -1955,6 +2239,7 @@ fun AyuMitraProApp(
                                             val pt = admitName.ifBlank { "Admitted Patient" }
                                             val d = admitDays.toIntOrNull() ?: 1
                                             hospitalBeds[idx] = bed.copy(patientName = pt, daysAdmitted = d, isOccupied = true)
+                                            recordAudit("Reception", "Admitted $pt to ${bed.bedId}")
                                             admitName = ""
                                             saveState()
                                         }) { Text("Admit", fontSize = 11.sp) }
@@ -2018,11 +2303,15 @@ fun AyuMitraProApp(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("OPD Queue - $clinicName", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                                 OutlinedButton(
+                                    onClick = { previousPortal = "RECEPTION"; activePortal = "CLINIC_OPS_SUITE" },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) { Text("Shifts/TPA", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(
                                     onClick = { previousPortal = "RECEPTION"; activePortal = "BILLING_ANALYTICS" },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) { Text("Bills", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                                OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                    Text("TV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) { Text("Bills", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                                    Text("TV", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
@@ -2042,7 +2331,9 @@ fun AyuMitraProApp(
                             Button(
                                 onClick = {
                                     if (pName.isNotBlank()) {
-                                        opdQueue.add(ProQueueToken(opdQueue.size + 1, pName, pMob, pAge, vType, "Waiting"))
+                                        val tNo = opdQueue.size + 1
+                                        opdQueue.add(ProQueueToken(tNo, pName, pMob, pAge, vType, "Waiting"))
+                                        recordAudit("Reception", "Generated Token #$tNo for ${pName.trim()}")
                                         pName = ""; pMob = ""; pAge = ""
                                     }
                                 },
@@ -2139,16 +2430,20 @@ fun AyuMitraProApp(
                                     )
                                 }
                                 OutlinedButton(
+                                    onClick = { previousPortal = "DOCTOR"; activePortal = "CLINIC_OPS_SUITE" },
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
+                                ) { Text("Ops/TPA", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(
                                     onClick = { previousPortal = "DOCTOR"; activePortal = "CLOUD_SYNC" },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
                                 ) { Text("Cloud", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "DOCTOR"; activePortal = "BILLING_ANALYTICS" },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
                                 ) { Text("Bills", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "DOCTOR"; activePortal = "TELECONSULT" },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
                                 ) { Text("Call/Chat", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
@@ -2429,6 +2724,7 @@ fun AyuMitraProApp(
                                                             isPaid = true
                                                         )
                                                     )
+                                                    recordAudit(docName, "Saved Rx & Bill for ${patName.trim()}")
                                                     saveState()
                                                     val waMsg = "*$docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nFee: Rs. $consultVal"
                                                     onShareWhatsAppText(patMobile, waMsg)
@@ -2627,7 +2923,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • All Advanced Modules Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • Complete OS Suite Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2637,6 +2933,7 @@ fun AyuMitraProApp(
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(onClick = { activePortal = "DOCTOR" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Doctor Cabin") }
+                            OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "CLINIC_OPS_SUITE" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Schedules, Reports, TPA & Audit") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "CLOUD_SYNC" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Live Cloud Backend & Sync") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "FAMILY_VAULT" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Family Health Vault") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "CARE_SERVICES" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Medicine Orders, E-Lab & Reminders") }
@@ -2842,3 +3139,4 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
+
