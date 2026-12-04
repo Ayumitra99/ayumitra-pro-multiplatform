@@ -1,4 +1,4 @@
-package com.ayumitra.pro
+package com.ayumitra.pro.android
 
 import android.content.Context
 import android.content.Intent
@@ -11,10 +11,9 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import com.ayumitra.pro.AyuMitraProApp
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,139 +28,199 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("ayumitra_pro_secure_store", Context.MODE_PRIVATE)
-        val initialData = prefs.getString("saved_state_snapshot", "") ?: ""
 
-        setContent {
-            var currentSnapshot by remember { mutableStateOf(initialData) }
-
-            AyuMitraProApp(
-                initialSavedState = currentSnapshot,
-                onSavePersistentState = { payload ->
-                    currentSnapshot = payload
-                    prefs.edit().putString("saved_state_snapshot", payload).apply()
-                    pushToCloudServer(payload)
-                },
-                onPrintLetterheadHtml = { htmlContent ->
-                    printHtmlDocument(htmlContent)
-                },
-                onShareWhatsAppText = { mobile, message ->
-                    shareViaWhatsApp(mobile, message)
-                },
-                onDialNumber = { phoneNumber ->
-                    dialPhoneNumber(phoneNumber)
-                },
-                onExportBackupJson = { backupPayload ->
-                    shareBackupText(backupPayload)
-                }
-            )
+        try {
+            setContent {
+                AyuMitraProApp(
+                    initialSavedState = "",
+                    onSavePersistentState = { payload ->
+                        try {
+                            prefs.edit().putString("saved_state_snapshot", payload).apply()
+                            pushToCloudServer(payload)
+                        } catch (_: Exception) {
+                        }
+                    },
+                    onPrintLetterheadHtml = { htmlContent ->
+                        printHtmlDocument(htmlContent)
+                    },
+                    onShareWhatsAppText = { mobile, message ->
+                        shareViaWhatsApp(mobile, message)
+                    },
+                    onDialNumber = { phoneNumber ->
+                        dialPhoneNumber(phoneNumber)
+                    },
+                    onExportBackupJson = { backupPayload ->
+                        shareBackupText(backupPayload)
+                    },
+                    onPullFromCloud = { endpointUrl, orgId, onResult ->
+                        pullFromCloudServer(endpointUrl, orgId) { pulledPayload ->
+                            if (!pulledPayload.isNullOrBlank()) {
+                                try {
+                                    prefs.edit().putString("saved_state_snapshot", pulledPayload).apply()
+                                } catch (_: Exception) {
+                                }
+                            }
+                            onResult(pulledPayload)
+                        }
+                    }
+                )
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "App startup error", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun printHtmlDocument(htmlContent: String) {
         runOnUiThread {
-            val webView = WebView(this)
-            webView.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
-                    val printManager = getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                    if (printManager != null) {
-                        val jobName = "AyuMitra_Document_${System.currentTimeMillis()}"
-                        val printAdapter = view.createPrintDocumentAdapter(jobName)
-                        printManager.print(
-                            jobName,
-                            printAdapter,
-                            PrintAttributes.Builder().build()
-                        )
+            try {
+                val webView = WebView(this)
+                webView.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        val printManager = getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                        if (printManager != null) {
+                            val jobName = "AyuMitra_Document_${System.currentTimeMillis()}"
+                            val printAdapter = view.createPrintDocumentAdapter(jobName)
+                            printManager.print(
+                                jobName,
+                                printAdapter,
+                                PrintAttributes.Builder().build()
+                            )
+                        }
+                        activeWebView = null
                     }
-                    activeWebView = null
                 }
+                webView.loadDataWithBaseURL(null, htmlContent, "text/HTML", "UTF-8", null)
+                activeWebView = webView
+            } catch (_: Exception) {
             }
-            webView.loadDataWithBaseURL(null, htmlContent, "text/HTML", "UTF-8", null)
-            activeWebView = webView
         }
     }
 
     private fun shareViaWhatsApp(mobile: String, message: String) {
-        val cleanDigits = mobile.filter { it.isDigit() }
-        val formattedPhone = when {
-            cleanDigits.length == 10 -> "91$cleanDigits"
-            cleanDigits.length > 10 -> cleanDigits
-            else -> ""
-        }
-        val encodedText = URLEncoder.encode(message, "UTF-8")
-
         try {
+            val cleanDigits = mobile.filter { it.isDigit() }
+            val formattedPhone = when {
+                cleanDigits.length == 10 -> "91$cleanDigits"
+                cleanDigits.length > 10 -> cleanDigits
+                else -> ""
+            }
+            val encodedText = URLEncoder.encode(message, "UTF-8")
+
             val waUri = if (formattedPhone.isNotEmpty()) {
                 Uri.parse("https://api.whatsapp.com/send?phone=$formattedPhone&text=$encodedText")
             } else {
                 Uri.parse("https://api.whatsapp.com/send?text=$encodedText")
             }
-            val intent = Intent(Intent.ACTION_VIEW, waUri)
-            startActivity(intent)
+            startActivity(Intent(Intent.ACTION_VIEW, waUri))
         } catch (_: Exception) {
-            val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, message)
+            try {
+                val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, message)
+                }
+                startActivity(Intent.createChooser(fallbackIntent, "Share Prescription / Bill"))
+            } catch (_: Exception) {
             }
-            startActivity(Intent.createChooser(fallbackIntent, "Share Prescription / Bill"))
         }
     }
 
     private fun dialPhoneNumber(phoneNumber: String) {
-        val cleanNumber = phoneNumber.trim()
-        if (cleanNumber.isNotEmpty()) {
-            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanNumber"))
-            startActivity(dialIntent)
+        try {
+            val cleanNumber = phoneNumber.trim()
+            if (cleanNumber.isNotEmpty()) {
+                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanNumber"))
+                startActivity(dialIntent)
+            }
+        } catch (_: Exception) {
         }
     }
 
     private fun shareBackupText(backupPayload: String) {
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "AyuMitra Pro Cloud Backup")
-            putExtra(Intent.EXTRA_TEXT, backupPayload)
+        try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "AyuMitra Pro Cloud Backup")
+                putExtra(Intent.EXTRA_TEXT, backupPayload)
+            }
+            startActivity(Intent.createChooser(sendIntent, "Export Backup Snapshot"))
+        } catch (_: Exception) {
         }
-        startActivity(Intent.createChooser(sendIntent, "Export Backup Snapshot"))
     }
 
     private fun pushToCloudServer(payload: String) {
-        val parts = payload.split("##")
-        val headerFields = if (parts.size > 1) parts[1].split("||") else emptyList()
-        val endpoint = headerFields.getOrNull(23)?.trim().orEmpty()
-        val orgId = headerFields.getOrNull(24)?.trim().orEmpty()
+        try {
+            val parts = payload.split("##")
+            val headerFields = if (parts.size > 1) parts[1].split("||") else emptyList()
+            val endpoint = headerFields.getOrNull(23)?.trim().orEmpty()
+            val orgId = headerFields.getOrNull(24)?.trim().orEmpty()
 
-        if (!endpoint.startsWith("http")) return
+            if (!endpoint.startsWith("http")) return
 
+            thread {
+                try {
+                    val url = URL(endpoint)
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                        setRequestProperty("X-Org-Id", orgId)
+                    }
+
+                    val escapedPayload = payload.replace("\\", "\\\\").replace("\"", "\\\"")
+                    val jsonBody = """{"orgId":"$orgId","snapshot":"$escapedPayload"}"""
+
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                        writer.write(jsonBody)
+                        writer.flush()
+                    }
+
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    if (code in 200..299) {
+                        runOnUiThread {
+                            Toast.makeText(this, "Cloud Synced ($orgId)", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun pullFromCloudServer(endpointUrl: String, orgId: String, onComplete: (String?) -> Unit) {
+        if (!endpointUrl.startsWith("http")) {
+            runOnUiThread { onComplete(null) }
+            return
+        }
         thread {
             try {
-                val url = URL(endpoint)
+                val sep = if (endpointUrl.contains("?")) "&" else "?"
+                val encodedOrg = URLEncoder.encode(orgId, "UTF-8")
+                val url = URL("$endpointUrl${sep}orgId=$encodedOrg")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
+                    requestMethod = "GET"
                     connectTimeout = 8000
                     readTimeout = 8000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("X-Org-Id", orgId)
                 }
-
-                val escapedPayload = payload.replace("\\", "\\\\").replace("\"", "\\\"")
-                val jsonBody = """{"orgId":"$orgId","snapshot":"$escapedPayload"}"""
-
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                    writer.write(jsonBody)
-                    writer.flush()
-                }
-
                 val code = conn.responseCode
-                conn.disconnect()
-                if (code in 200..299) {
-                    runOnUiThread {
-                        Toast.makeText(this, "Cloud Synced ($orgId)", Toast.LENGTH_SHORT).show()
-                    }
+                val body = if (code in 200..299) {
+                    BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                } else {
+                    null
                 }
+                conn.disconnect()
+                val extractedSnapshot = body?.let { raw ->
+                    val idx = raw.indexOf("AYUPRO_")
+                    if (idx >= 0) raw.substring(idx).trim().trim('"') else raw.trim().trim('"')
+                }
+                runOnUiThread { onComplete(extractedSnapshot) }
             } catch (_: Exception) {
-                // ऑफलाइन असताना डेटा आधीच SharedPreferences मध्ये सुरक्षित आहे
+                runOnUiThread { onComplete(null) }
             }
         }
     }
 }
-
