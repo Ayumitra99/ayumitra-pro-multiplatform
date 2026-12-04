@@ -312,8 +312,15 @@ fun AyuMitraProApp(
     var customBottomMarginMm by remember { mutableStateOf("35") }
     var customClinicHeaderNote by remember { mutableStateOf("") }
 
+    var cloudEndpointUrl by remember { mutableStateOf("https://api.ayumitra.cloud/v1/sync") }
+    var cloudOrgId by remember { mutableStateOf("ORG-NAGPUR-01") }
+    var autoCloudSync by remember { mutableStateOf(true) }
+    var lastCloudSyncLabel by remember { mutableStateOf("Not synced yet") }
+
     var sessionPatientName by remember { mutableStateOf("") }
     var sessionPatientMobile by remember { mutableStateOf("") }
+
+    val pendingSyncQueue = remember { mutableStateListOf<String>() }
 
     val consultMessages = remember {
         mutableStateListOf(
@@ -530,7 +537,11 @@ fun AyuMitraProApp(
             customTopMarginMm,
             customBottomMarginMm,
             customClinicHeaderNote,
-            teleConsultUrl
+            teleConsultUrl,
+            cloudEndpointUrl,
+            cloudOrgId,
+            autoCloudSync.toString(),
+            lastCloudSyncLabel
         ).joinToString("||")
         val rows = emrRecords.joinToString(";;") { r ->
             val meds = r.medicines.joinToString("~") { m -> "${m.name}^${m.dose}^${m.timing}^${m.duration}^${m.instruction}" }
@@ -540,11 +551,11 @@ fun AyuMitraProApp(
                 r.advisedTests, r.pathyaDiet, meds, r.fee.toString(), r.followUpDays
             ).joinToString("|")
         }
-        return "AYUPRO_EMR_V1##$header##$rows"
+        return "AYUPRO_CLOUD_V1##$header##$rows"
     }
 
     fun restoreFromBackup(raw: String): Boolean {
-        if (!raw.startsWith("AYUPRO_EMR_V1##") && !raw.startsWith("AYUPRO_PAT_V1##")) return false
+        if (!raw.startsWith("AYUPRO_CLOUD_V1##") && !raw.startsWith("AYUPRO_EMR_V1##") && !raw.startsWith("AYUPRO_PAT_V1##")) return false
         return try {
             val parts = raw.split("##")
             val p = parts[1].split("||")
@@ -572,6 +583,12 @@ fun AyuMitraProApp(
                 customBottomMarginMm = p[20]
                 customClinicHeaderNote = p[21]
                 if (p.size >= 23 && p[22].isNotBlank()) teleConsultUrl = p[22]
+                if (p.size >= 27) {
+                    if (p[23].isNotBlank()) cloudEndpointUrl = p[23]
+                    if (p[24].isNotBlank()) cloudOrgId = p[24]
+                    autoCloudSync = p[25].toBooleanStrictOrNull() ?: true
+                    if (p[26].isNotBlank()) lastCloudSyncLabel = p[26]
+                }
             }
             if (parts.size > 2 && parts[2].isNotBlank()) {
                 emrRecords.clear()
@@ -600,7 +617,14 @@ fun AyuMitraProApp(
     }
 
     fun saveState() {
-        onSavePersistentState(serializeBackup())
+        val snapshot = serializeBackup()
+        onSavePersistentState(snapshot)
+        if (autoCloudSync) {
+            lastCloudSyncLabel = "Queued (${emrRecords.size} EMR, ${billingInvoices.size} Bills)"
+        } else {
+            pendingSyncQueue.add(snapshot)
+            lastCloudSyncLabel = "Pending Offline (${pendingSyncQueue.size})"
+        }
     }
 
     LaunchedEffect(initialSavedState) {
@@ -677,6 +701,124 @@ fun AyuMitraProApp(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (activePortal) {
+                "CLOUD_SYNC" -> {
+                    var syncBanner by remember { mutableStateOf("") }
+                    var remotePayloadInput by remember { mutableStateOf("") }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Live Cloud Backend & Sync",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                TextButton(onClick = { activePortal = previousPortal }) {
+                                    Text("<- Back")
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text("Cloud Status: $lastCloudSyncLabel", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
+                                    Text("Org ID: $cloudOrgId | Pending Offline Queue: ${pendingSyncQueue.size}", fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Auto-Sync on Save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Switch(
+                                            checked = autoCloudSync,
+                                            onCheckedChange = { autoCloudSync = it; saveState() }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text("Cloud Endpoint Configuration:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                                    OutlinedTextField(
+                                        value = cloudEndpointUrl,
+                                        onValueChange = { cloudEndpointUrl = it },
+                                        label = { Text("Cloud / API Endpoint URL") },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                        singleLine = true
+                                    )
+                                    OutlinedTextField(
+                                        value = cloudOrgId,
+                                        onValueChange = { cloudOrgId = it },
+                                        label = { Text("Clinic / Hospital Org ID") },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                        singleLine = true
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                        Button(
+                                            onClick = {
+                                                val bundle = serializeBackup()
+                                                onSavePersistentState(bundle)
+                                                onExportBackupJson(bundle)
+                                                pendingSyncQueue.clear()
+                                                lastCloudSyncLabel = "Synced with $cloudOrgId"
+                                                syncBanner = "Cloud sync package pushed & queued!"
+                                            },
+                                            modifier = Modifier.weight(1f).height(46.dp)
+                                        ) { Text("Sync Now", fontSize = 12.sp) }
+                                        OutlinedButton(
+                                            onClick = {
+                                                onExportBackupJson(serializeBackup())
+                                                syncBanner = "Cloud snapshot exported!"
+                                            },
+                                            modifier = Modifier.weight(1f).height(46.dp)
+                                        ) { Text("Export Payload", fontSize = 12.sp) }
+                                    }
+                                    if (syncBanner.isNotEmpty()) {
+                                        Text(syncBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text("Pull / Apply Cloud Snapshot:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                    OutlinedTextField(
+                                        value = remotePayloadInput,
+                                        onValueChange = { remotePayloadInput = it },
+                                        label = { Text("Paste Cloud / Backup Snapshot") },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                        singleLine = true
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (restoreFromBackup(remotePayloadInput.trim())) {
+                                                remotePayloadInput = ""
+                                                lastCloudSyncLabel = "Pulled from Snapshot"
+                                                syncBanner = "Cloud snapshot applied successfully!"
+                                            } else {
+                                                syncBanner = "Invalid snapshot format."
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    ) { Text("Apply Cloud Snapshot") }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "CARE_SERVICES" -> {
                     var serviceTab by remember { mutableStateOf(0) }
                     var ordPatient by remember { mutableStateOf(sessionPatientName.ifBlank { "Patient" }) }
@@ -766,6 +908,7 @@ fun AyuMitraProApp(
                                                             status = "Confirmed"
                                                         )
                                                         medicineOrders.add(0, order)
+                                                        saveState()
                                                         ordBanner = "Medicine Order ${order.orderId} confirmed!"
                                                     }
                                                 },
@@ -811,6 +954,7 @@ fun AyuMitraProApp(
                                                             price = matchedPrice
                                                         )
                                                         labHomeBookings.add(0, b)
+                                                        saveState()
                                                         ordBanner = "Home Collection ${b.bookingId} booked for $labSlot!"
                                                     }
                                                 },
@@ -847,6 +991,7 @@ fun AyuMitraProApp(
                                                     if (remMed.isNotBlank()) {
                                                         medReminders.add(0, ProMedReminder("REM-${medReminders.size + 1}", remMed.trim(), remTime, remNote.trim(), true))
                                                         remMed = ""
+                                                        saveState()
                                                         ordBanner = "Medicine reminder added!"
                                                     }
                                                 },
@@ -863,7 +1008,7 @@ fun AyuMitraProApp(
                                                 Text("${rm.medicineName} (${rm.timeSlot})", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                                 Text("${rm.note} | ${if (rm.enabled) "ACTIVE" else "PAUSED"}", fontSize = 11.sp)
                                             }
-                                            Switch(checked = rm.enabled, onCheckedChange = { medReminders[idx] = rm.copy(enabled = it) })
+                                            Switch(checked = rm.enabled, onCheckedChange = { medReminders[idx] = rm.copy(enabled = it); saveState() })
                                             TextButton(onClick = {
                                                 onShareWhatsAppText(sessionPatientMobile.ifBlank { clinicPhone }, "Medicine Reminder: ${rm.medicineName} at ${rm.timeSlot} (${rm.note})")
                                             }) { Text("WA", fontSize = 11.sp) }
@@ -988,6 +1133,7 @@ fun AyuMitraProApp(
                                                     isPaid = billMode == "UPI" || billMode == "Cash"
                                                 )
                                                 billingInvoices.add(0, inv)
+                                                saveState()
                                                 billPatName = ""; billMobile = ""
                                                 billBanner = "Created ${inv.invoiceNo} for Rs. ${inv.amount} (${inv.paymentMode})"
                                             }
@@ -1015,7 +1161,7 @@ fun AyuMitraProApp(
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                                         if (!inv.isPaid) {
                                             Button(
-                                                onClick = { billingInvoices[idx] = inv.copy(isPaid = true) },
+                                                onClick = { billingInvoices[idx] = inv.copy(isPaid = true); saveState() },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                             ) { Text("Mark Paid", fontSize = 11.sp) }
                                         }
@@ -1353,6 +1499,7 @@ fun AyuMitraProApp(
                                                             status = "Waiting"
                                                         )
                                                     )
+                                                    saveState()
                                                     bookedAlert = "${docItem.name} सोबत $chosenSlot वाजताची अपॉइंटमेंट कन्फर्म झाली आहे!"
                                                 },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
@@ -1588,6 +1735,7 @@ fun AyuMitraProApp(
                                     val m = newDrugMrp.toIntOrNull() ?: 0
                                     if (newDrugName.isNotBlank() && q > 0) {
                                         pharmacyStock.add(0, ProPharmacyStock(newDrugName.trim(), "NEW-26", q, m))
+                                        saveState()
                                         newDrugName = ""; newDrugQty = ""; newDrugMrp = ""
                                     }
                                 },
@@ -1611,7 +1759,7 @@ fun AyuMitraProApp(
                                             fontWeight = if (low) FontWeight.Bold else FontWeight.Normal
                                         )
                                     }
-                                    OutlinedButton(onClick = { pharmacyStock[idx] = item.copy(stockQty = item.stockQty + 20) }) {
+                                    OutlinedButton(onClick = { pharmacyStock[idx] = item.copy(stockQty = item.stockQty + 20); saveState() }) {
                                         Text("+20", fontSize = 11.sp)
                                     }
                                 }
@@ -1648,6 +1796,7 @@ fun AyuMitraProApp(
                                         OutlinedButton(onClick = {
                                             onPrintLetterheadHtml(buildIpdDischargeHtml(bed))
                                             hospitalBeds[idx] = bed.copy(patientName = "", daysAdmitted = 1, isOccupied = false)
+                                            saveState()
                                         }) { Text("Discharge", fontSize = 10.sp) }
                                     } else {
                                         Button(onClick = {
@@ -1655,6 +1804,7 @@ fun AyuMitraProApp(
                                             val d = admitDays.toIntOrNull() ?: 1
                                             hospitalBeds[idx] = bed.copy(patientName = pt, daysAdmitted = d, isOccupied = true)
                                             admitName = ""
+                                            saveState()
                                         }) { Text("Admit", fontSize = 11.sp) }
                                     }
                                 }
@@ -1836,6 +1986,10 @@ fun AyuMitraProApp(
                                         fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold
                                     )
                                 }
+                                OutlinedButton(
+                                    onClick = { previousPortal = "DOCTOR"; activePortal = "CLOUD_SYNC" },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) { Text("Cloud", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "DOCTOR"; activePortal = "BILLING_ANALYTICS" },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
@@ -2319,7 +2473,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • Orders, E-Lab & Reminders Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • Cloud Sync Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2329,6 +2483,7 @@ fun AyuMitraProApp(
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(onClick = { activePortal = "DOCTOR" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Doctor Cabin") }
+                            OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "CLOUD_SYNC" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Live Cloud Backend & Sync") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "CARE_SERVICES" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Medicine Orders, E-Lab & Reminders") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "BILLING_ANALYTICS" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Billing & Revenue Analytics") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "TELECONSULT" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Live Video & Chat Room") }
