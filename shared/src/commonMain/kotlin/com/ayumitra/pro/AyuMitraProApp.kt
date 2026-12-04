@@ -1,10 +1,7 @@
 package com.ayumitra.pro
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,11 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -48,20 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 data class ProMedicineItem(
     val name: String,
@@ -364,154 +351,6 @@ private fun suggestDietForComplaint(complaints: String): String {
 }
 
 @Composable
-private fun CircularDoshaClock(
-    activeDoshaWindow: String,
-    timeLabel: String,
-    lang: String
-) {
-    val sweepAngle = when {
-        activeDoshaWindow.contains("Pitta") -> 135f
-        activeDoshaWindow.contains("Vata") -> 240f
-        else -> 310f
-    }
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(190.dp)) {
-            Canvas(modifier = Modifier.size(180.dp)) {
-                val strokeW = 16.dp.toPx()
-                val inset = strokeW / 2f
-                val arcSize = Size(size.width - strokeW, size.height - strokeW)
-                val topLeft = Offset(inset, inset)
-
-                // बाहेरील गोल घड्याळ रिंग
-                drawCircle(
-                    color = Color(0xFFEDE3CE),
-                    radius = size.minDimension / 2f - inset,
-                    style = Stroke(width = strokeW)
-                )
-
-                // सक्रिय दोषाचा गोल कंस
-                drawArc(
-                    color = Color(0xFF0D5C46),
-                    startAngle = -90f,
-                    sweepAngle = sweepAngle,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                )
-
-                // १२ तासांचे गोल घड्याळाचे टिक मार्क्स
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val outerR = size.minDimension / 2f - strokeW - 4.dp.toPx()
-                val innerR = outerR - 8.dp.toPx()
-                for (i in 0 until 12) {
-                    val angleRad = (i * 30.0 - 90.0) * PI / 180.0
-                    val p1 = Offset(center.x + (innerR * cos(angleRad)).toFloat(), center.y + (innerR * sin(angleRad)).toFloat())
-                    val p2 = Offset(center.x + (outerR * cos(angleRad)).toFloat(), center.y + (outerR * sin(angleRad)).toFloat())
-                    drawLine(
-                        color = Color(0xFF8D6E63),
-                        start = p1,
-                        end = p2,
-                        strokeWidth = if (i % 3 == 0) 3.dp.toPx() else 1.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                // घड्याळाचा काटा
-                val handRad = ((sweepAngle - 90f) * PI / 180.0)
-                val handEnd = Offset(
-                    center.x + ((outerR - 14.dp.toPx()) * cos(handRad)).toFloat(),
-                    center.y + ((outerR - 14.dp.toPx()) * sin(handRad)).toFloat()
-                )
-                drawLine(
-                    color = Color(0xFFD84315),
-                    start = center,
-                    end = handEnd,
-                    strokeWidth = 3.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(color = Color(0xFF0D5C46), radius = 6.dp.toPx(), center = center)
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    t(lang, "दिनचर्या घड्याळ", "दिनचर्या घड़ी", "AYU CLOCK"),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF8D4004)
-                )
-                Text(
-                    timeLabel,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0D5C46)
-                )
-                Text(
-                    activeDoshaWindow.substringBefore(" ("),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1565C0)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PortalHeroBanner(
-    title: String,
-    subtitle: String,
-    badge: String,
-    accentStart: Color = Color(0xFF094A38),
-    accentEnd: Color = Color(0xFF1976D2)
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, Color(0xFFB2DFDB))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.horizontalGradient(listOf(accentStart, accentEnd)))
-                .padding(16.dp)
-        ) {
-            Column {
-                Surface(
-                    color = Color(0x33FFFFFF),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text(
-                        badge,
-                        color = Color(0xFFFFE082),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                }
-                Text(
-                    title,
-                    color = Color.White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                Text(
-                    subtitle,
-                    color = Color(0xFFE0F2F1),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun AyuMitraProApp(
     initialSavedState: String = "",
     onSavePersistentState: (String) -> Unit = {},
@@ -567,7 +406,6 @@ fun AyuMitraProApp(
     var userPrakritiResult by remember { mutableStateOf("Not Tested Yet") }
     var activeRitu by remember { mutableStateOf("Hemanta Ritu (हेमंत ऋतू)") }
     var activeDoshaWindow by remember { mutableStateOf("Kapha (06:00 PM - 10:00 PM)") }
-    var clockTimeLabel by remember { mutableStateOf("09:48 PM") }
     var hydrationGlasses by remember { mutableStateOf(4) }
     var agniScore by remember { mutableStateOf(60) }
     var ojaScore by remember { mutableStateOf(60) }
@@ -1062,7 +900,7 @@ fun AyuMitraProApp(
         colorScheme = lightColorScheme(
             primary = Color(0xFF0D5C46),
             secondary = Color(0xFF1565C0),
-            background = Color(0xFFF3F8F5)
+            background = Color(0xFFFFFDF7)
         )
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -1075,7 +913,7 @@ fun AyuMitraProApp(
                     var qDigestion by remember { mutableStateOf("Strong / Sharp Hunger (Pitta)") }
                     var qSleep by remember { mutableStateOf("Deep & Heavy (Kapha)") }
                     var aiQuestion by remember { mutableStateOf("") }
-                    var aiAnswer by remember { mutableStateOf(t(lang, "तुमची प्रकृती, ऋतुचर्या, आहार किंवा योग याबद्दल प्रश्न विचारा.", "अपनी प्रकृति, ऋतुचर्या, आहार या योग के बारे में प्रश्न पूछें।", "Ask about your Prakriti, Ritucharya, Diet or Yoga.")) }
+                    var aiAnswer by remember { mutableStateOf("तुमची प्रकृती, ऋतुचर्या, आहार किंवा योग याबद्दल प्रश्न विचारा.") }
                     var bannerMsg by remember { mutableStateOf("") }
 
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(14.dp)) {
@@ -1087,71 +925,48 @@ fun AyuMitraProApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    t(lang, "आयुर्वेद कल्याण व प्रकृती", "आयुर्वेद वेलनेस और प्रकृति", "AyuMitra Wellness Companion"),
+                                    "AyuMitra Wellness Companion",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { activePortal = previousPortal }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
 
-                            PortalHeroBanner(
-                                title = t(lang, "तुमचा वैयक्तिक आयुर्वेद व योग साथी", "आपका व्यक्तिगत आयुर्वेद और योग साथी", "Your Personal Ayurveda Health Companion"),
-                                subtitle = "$sessionCity • $activeRitu • ${t(lang, "प्रकृती", "प्रकृति", "Prakriti")}: $userPrakritiResult",
-                                badge = t(lang, "सक्रिय दिनचर्या व ऋतुचर्या", "सक्रिय दिनचर्या और ऋतुचर्या", "LIVE CIRCADIAN & RITUCHARYA"),
-                                accentStart = Color(0xFF0D5C46),
-                                accentEnd = Color(0xFF4E342E)
-                            )
-
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBF0)),
-                                border = BorderStroke(1.dp, Color(0xFFD4A373)),
-                                shape = RoundedCornerShape(16.dp)
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E7)),
+                                border = BorderStroke(1.dp, Color(0xFFD4A373))
                             ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    CircularDoshaClock(
-                                        activeDoshaWindow = activeDoshaWindow,
-                                        timeLabel = clockTimeLabel,
-                                        lang = lang
-                                    )
-                                    Text(
-                                        t(lang, "सक्रिय काळ: $activeDoshaWindow", "सक्रिय समय: $activeDoshaWindow", "Active Window: $activeDoshaWindow"),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = Color(0xFF0D5C46)
-                                    )
-                                    Text(
-                                        t(lang, "अग्नी: $agniScore% • ओज: $ojaScore% • पाणी: $hydrationGlasses/8 ग्लास", "अग्नि: $agniScore% • ओज: $ojaScore% • जल: $hydrationGlasses/8 ग्लास", "Agni: $agniScore% • Oja: $ojaScore% • Hydration: $hydrationGlasses/8"),
-                                        fontSize = 11.sp,
-                                        color = Color(0xFF8D4004),
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    )
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text("Your Personal Ayurveda Health Companion", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0D5C46))
+                                    Text("Fri, 4 Dec 2026 • $activeRitu", fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                                    Text("$sessionCity • Active Dosha: $activeDoshaWindow", fontSize = 11.sp, color = Color(0xFF0D5C46), fontWeight = FontWeight.SemiBold)
+                                    Text("Prakriti: $userPrakritiResult | Agni: $agniScore% | Oja: $ojaScore%", fontSize = 11.sp, color = Color(0xFF8D4004), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                        Button(
-                                            onClick = { hydrationGlasses++; bannerMsg = t(lang, "पाणी नोंद: $hydrationGlasses ग्लास", "जल रिकॉर्ड: $hydrationGlasses ग्लास", "Hydration updated: $hydrationGlasses glasses!") },
+                                        OutlinedButton(
+                                            onClick = { hydrationGlasses++; bannerMsg = "Hydration updated: $hydrationGlasses glasses today!" },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(34.dp).weight(1f)
-                                        ) { Text(t(lang, "+1 पाणी ($hydrationGlasses/8)", "+1 जल ($hydrationGlasses/8)", "+1 Glass ($hydrationGlasses/8)"), fontSize = 11.sp) }
+                                            modifier = Modifier.height(32.dp)
+                                        ) { Text("+1 Glass ($hydrationGlasses/8)", fontSize = 11.sp) }
                                         OutlinedButton(
                                             onClick = { companionTab = 1 },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(34.dp).weight(1f)
-                                        ) { Text(t(lang, "लाईव्ह योग (${yogaClassesList.size})", "लाइव योग (${yogaClassesList.size})", "Live Yoga (${yogaClassesList.size})"), fontSize = 11.sp) }
+                                            modifier = Modifier.height(32.dp)
+                                        ) { Text("Live Yoga (${yogaClassesList.size})", fontSize = 11.sp) }
                                     }
                                 }
                             }
 
                             ScrollableTabRow(selectedTabIndex = companionTab, edgePadding = 0.dp) {
-                                Tab(selected = companionTab == 0, onClick = { companionTab = 0 }, text = { Text(t(lang, "घड्याळ", "घड़ी", "Clock"), fontSize = 11.sp) })
-                                Tab(selected = companionTab == 1, onClick = { companionTab = 1 }, text = { Text(t(lang, "योग (${yogaClassesList.size})", "योग (${yogaClassesList.size})", "Yoga (${yogaClassesList.size})"), fontSize = 11.sp) })
-                                Tab(selected = companionTab == 2, onClick = { companionTab = 2 }, text = { Text(t(lang, "स्टोअर (${ayuStoreProducts.size})", "स्टोर (${ayuStoreProducts.size})", "Store (${ayuStoreProducts.size})"), fontSize = 11.sp) })
-                                Tab(selected = companionTab == 3, onClick = { companionTab = 3 }, text = { Text(t(lang, "प्रकृती व AI", "प्रकृति व AI", "Prakriti & AI"), fontSize = 11.sp) })
-                                Tab(selected = companionTab == 4, onClick = { companionTab = 4 }, text = { Text(t(lang, "समतोल", "संतुलन", "Balance"), fontSize = 11.sp) })
+                                Tab(selected = companionTab == 0, onClick = { companionTab = 0 }, text = { Text("Home & Clock", fontSize = 11.sp) })
+                                Tab(selected = companionTab == 1, onClick = { companionTab = 1 }, text = { Text("Live Yoga (${yogaClassesList.size})", fontSize = 11.sp) })
+                                Tab(selected = companionTab == 2, onClick = { companionTab = 2 }, text = { Text("Store (${ayuStoreProducts.size})", fontSize = 11.sp) })
+                                Tab(selected = companionTab == 3, onClick = { companionTab = 3 }, text = { Text("Prakriti & AI", fontSize = 11.sp) })
+                                Tab(selected = companionTab == 4, onClick = { companionTab = 4 }, text = { Text("Balance", fontSize = 11.sp) })
                             }
                             Spacer(modifier = Modifier.height(8.dp))
 
@@ -1167,26 +982,20 @@ fun AyuMitraProApp(
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E7)), border = BorderStroke(1.dp, Color(0xFFD4A373))) {
                                         Column(modifier = Modifier.padding(14.dp)) {
-                                            Text(t(lang, "ऋतुचर्या व दिनचर्या मार्गदर्शन ($activeRitu)", "ऋतुचर्या और दिनचर्या मार्गदर्शन ($activeRitu)", "Ritucharya & Circadian Guidance ($activeRitu)"), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
-                                            Text(
-                                                t(
-                                                    lang,
-                                                    "रात्री ७:३०–८:०० वाजेपर्यंत हलका व कोमट आहार घ्या; रात्री ९:३० नंतर स्क्रीन बंद ठेवून शांत झोप घ्या.",
-                                                    "रात 7:30–8:00 बजे तक हल्का व गर्म भोजन करें; रात 9:30 के बाद स्क्रीन बंद कर विश्राम करें।",
-                                                    "Finish a warm, light dinner by 7:30–8:00 PM, dim screens early, and aim for restorative sleep before 10 PM."
-                                                ),
-                                                fontSize = 12.sp,
-                                                modifier = Modifier.padding(top = 4.dp)
-                                            )
+                                            Text("Live Ayu-Circadian Clock • $activeDoshaWindow", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
+                                            Text("Body's Natural Focus Right Now: Natural slowing & soothing heaviness — prepare for deep restorative sleep.", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                            Text("Actionable Micro-Habit: Finish a warm, light dinner (khichdi, soup, or dal-phulka) by 7:30–8:00 PM, dim screens by 9:15 PM, and aim for bed before 10 PM.", fontSize = 12.sp, color = Color(0xFF0D5C46), modifier = Modifier.padding(top = 6.dp))
                                         }
                                     }
                                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Text("Geo-Climat & Ritucharya • $activeRitu", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
+                                            Text("Include all 6 tastes (Shadrasa) in moderation across a freshly cooked Indian thali with whole grains, dal, greens, and seasonal fruit. Hydration: $hydrationGlasses/8 glasses.", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                        }
+                                    }
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E7))) {
                                         Column(modifier = Modifier.padding(12.dp)) {
-                                            Text(
-                                                t(lang, "टीप: हा विभाग सामान्य आरोग्य व जीवनशैली मार्गदर्शनासाठी आहे; उपचारासाठी डॉक्टरांचा सल्ला घ्या.", "नोट: यह विभाग सामान्य जीवनशैली मार्गदर्शन हेतु है; उपचार के लिए चिकित्सक से परामर्श लें।", "Wellness Advisory: Lifestyle guidance only (Ahara, Vihara, Ritucharya & Yoga). Consult a doctor for medical treatment."),
-                                                fontSize = 11.sp,
-                                                color = Color(0xFF1B5E20)
-                                            )
+                                            Text("Wellness Advisory: AyuMitra is a non-medical lifestyle companion (Ahara, Vihara, Ritucharya & Yoga). Consult a qualified medical doctor or Vaidya for medical diagnosis/treatment.", fontSize = 11.sp, color = Color(0xFF5D4037))
                                         }
                                     }
                                 }
@@ -1196,25 +1005,26 @@ fun AyuMitraProApp(
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E7)), border = BorderStroke(1.dp, Color(0xFFD4A373))) {
                                         Column(modifier = Modifier.padding(12.dp)) {
-                                            Text(t(lang, "लाईव्ह योग व प्राणायाम स्टुडिओ", "लाइव योग और प्राणायाम स्टूडियो", "Live Yoga & Pranayama Studio"), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0D5C46))
+                                            Text("Live Yoga & Pranayama Studio", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0D5C46))
+                                            Text("Certified teachers, INR / USD plans & live video classes", fontSize = 12.sp)
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                                                 FilterChip(
                                                     selected = pricingCurrency == "INR",
                                                     onClick = { pricingCurrency = "INR" },
-                                                    label = { Text("India (₹ INR)", fontSize = 11.sp) },
+                                                    label = { Text("India (₹ INR / mo)", fontSize = 11.sp) },
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 FilterChip(
                                                     selected = pricingCurrency == "USD",
                                                     onClick = { pricingCurrency = "USD" },
-                                                    label = { Text("Intl ($ USD)", fontSize = 11.sp) },
+                                                    label = { Text("Intl / NRI ($ USD / mo)", fontSize = 11.sp) },
                                                     modifier = Modifier.weight(1f)
                                                 )
                                             }
                                             OutlinedTextField(
                                                 value = yogaSearch,
                                                 onValueChange = { yogaSearch = it },
-                                                label = { Text(t(lang, "शिक्षक, योग प्रकार किंवा भाषा शोधा...", "शिक्षक, योग प्रकार या भाषा खोजें...", "Search instructor, style, language...")) },
+                                                label = { Text("Search instructor, Senior, Back-Care, Marathi...") },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                                 singleLine = true
                                             )
@@ -1239,29 +1049,40 @@ fun AyuMitraProApp(
                                                 }
                                             }
                                             Text(yc.shalaOrCity, fontSize = 12.sp, color = Color.DarkGray)
-                                            Text("★ ${yc.rating} (${yc.reviewCount}) • ${yc.certification}", fontSize = 11.sp, color = Color(0xFF0D5C46), modifier = Modifier.padding(top = 3.dp))
-                                            Text("${yc.styleTag} | ${yc.languages}", fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                                            Text("★ ${yc.rating} (${yc.reviewCount} reviews)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFBF6000))
+                                            Text(yc.certification, fontSize = 11.sp, color = Color(0xFF0D5C46), modifier = Modifier.padding(top = 4.dp))
+                                            Text("Style: ${yc.styleTag} | Languages: ${yc.languages}", fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                                             Text(yc.summary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                                             Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFF6F2E7))) {
                                                 Column(modifier = Modifier.padding(10.dp)) {
-                                                    Text("Morning: ${yc.morningBatch} (${yc.morningSeats} seats)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                                    Text("Evening: ${yc.eveningBatch} (${yc.eveningSeats} seats)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Morning Batch: ${yc.morningBatch} (${yc.morningSeats} seats)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Evening Batch: ${yc.eveningBatch} (${yc.eveningSeats} seats)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
                                             Button(
-                                                onClick = { bannerMsg = "${yc.instructorName} ($feeLabel) booked!" },
+                                                onClick = {
+                                                    bannerMsg = "Booked ${yc.instructorName} ($feeLabel)!"
+                                                },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                                            ) { Text(t(lang, "प्लॅन बुक करा ($feeLabel)", "प्लान बुक करें ($feeLabel)", "Book Plan ($feeLabel)"), fontSize = 12.sp) }
+                                            ) { Text("Book Monthly Plan ($feeLabel)", fontSize = 12.sp) }
                                             OutlinedButton(
                                                 onClick = { previousPortal = "AYU_COMPANION"; activePortal = "TELECONSULT" },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-                                            ) { Text(t(lang, "लाईव्ह व्हिडिओ क्लास पहा", "लाइव वीडियो क्लास देखें", "Join Live Video Room"), fontSize = 11.sp) }
+                                            ) { Text("Preview Live Video Classroom", fontSize = 11.sp) }
                                         }
                                     }
                                 }
                             }
 
                             2 -> {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E7)), border = BorderStroke(1.dp, Color(0xFFD4A373))) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("Ayurvedic Wellness Store", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0D5C46))
+                                            Text("Curated Daily Wellness, Skin & Hair Care Products (Owner Managed)", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
                                 items(ayuStoreProducts) { prd ->
                                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
                                         Column(modifier = Modifier.padding(12.dp)) {
@@ -1287,7 +1108,7 @@ fun AyuMitraProApp(
                                                     bannerMsg = "${prd.productName} ordered (₹${prd.price})!"
                                                 },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                                            ) { Text(t(lang, "ऑर्डर करा (₹${prd.price})", "ऑर्डर करें (₹${prd.price})", "Order Now (₹${prd.price})"), fontSize = 12.sp) }
+                                            ) { Text("Order Now (₹${prd.price})", fontSize = 12.sp) }
                                         }
                                     }
                                 }
@@ -1297,7 +1118,7 @@ fun AyuMitraProApp(
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(14.dp)) {
-                                            Text(t(lang, "स्वतःची प्रकृती तपासा (वात • पित्त • कफ)", "अपनी प्रकृति जांचें (वात • पित्त • कफ)", "Discover Your Prakriti"), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("Discover Your Prakriti (प्रकृती परीक्षण):", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
                                             Text("1. Body Frame:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 listOf("Slim / Light (Vata)", "Medium (Pitta)", "Broad / Solid (Kapha)").forEach { opt ->
@@ -1327,17 +1148,17 @@ fun AyuMitraProApp(
                                                         pCount >= vCount && pCount >= kCount -> "Pitta-Kapha Prakriti"
                                                         else -> "Kapha-Vata Prakriti"
                                                     }
-                                                    bannerMsg = "Prakriti: $userPrakritiResult"
+                                                    bannerMsg = "Prakriti calculated: $userPrakritiResult"
                                                 },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                                            ) { Text(t(lang, "प्रकृती ठरवा", "प्रकृति जानें", "Calculate My Prakriti")) }
+                                            ) { Text("Calculate My Prakriti") }
 
                                             Divider(modifier = Modifier.padding(vertical = 10.dp))
-                                            Text(t(lang, "AI आरोग्य कोच", "AI स्वास्थ्य कोच", "AI Lifestyle Coach"), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.secondary)
+                                            Text("AI Lifestyle Coach:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.secondary)
                                             OutlinedTextField(
                                                 value = aiQuestion,
                                                 onValueChange = { aiQuestion = it },
-                                                label = { Text(t(lang, "आहार, झोप किंवा दोषाबद्दल विचारा...", "आहार, नींद या दोष के बारे में पूछें...", "Ask about Diet, Dosha, Sleep...")) },
+                                                label = { Text("Type or ask about Diet, Dosha, Sleep, Yoga...") },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                                 singleLine = true
                                             )
@@ -1354,7 +1175,7 @@ fun AyuMitraProApp(
                                                     }
                                                 },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                                            ) { Text(t(lang, "सल्ला मिळवा", "सलाह लें", "Ask AI Lifestyle Coach")) }
+                                            ) { Text("Ask AI Lifestyle Coach") }
                                             Text(aiAnswer, fontSize = 13.sp, color = Color(0xFF0D5C46), fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
                                         }
                                     }
@@ -1365,22 +1186,23 @@ fun AyuMitraProApp(
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(14.dp)) {
-                                            Text("Daily Agni & Oja Balance: 60 / 100", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("Daily Agni & Oja Balance Score: 60 / 100", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                                                 Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E7))) {
                                                     Column(modifier = Modifier.padding(10.dp)) {
-                                                        Text("Agni", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                        Text("Agni (Digestion)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                         Text("$agniScore%", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFFBF6000))
                                                     }
                                                 }
                                                 Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
                                                     Column(modifier = Modifier.padding(10.dp)) {
-                                                        Text("Oja", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                        Text("Oja (Vitality)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                         Text("$ojaScore%", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                                                     }
                                                 }
                                             }
-                                            Text("Sleep: $sleepQualityNote\nHydration: $hydrationGlasses / 8 glasses\nActive Dosha: $activeDoshaWindow", fontSize = 12.sp)
+                                            Text("Today's 5 Lifestyle Pillars:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text("1. Sleep Quality (Nidra): $sleepQualityNote\n2. Agni Rhythm: Timely meals & warm water\n3. Hydration: $hydrationGlasses / 8 glasses\n4. Movement & Pranayama: Daily yoga\n5. Evening Wind-down: Screen off before 9:30 PM", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                                         }
                                     }
                                 }
@@ -1419,14 +1241,14 @@ fun AyuMitraProApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    t(lang, "वेळापत्रक, रिपोर्ट्स, TPA व ऑडिट", "शेड्यूल, रिपोर्ट्स, TPA और ऑडिट", "Schedules, Reports, TPA & Audit"),
+                                    "Schedules, Reports, TPA & Audit",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { activePortal = previousPortal }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
                             ScrollableTabRow(selectedTabIndex = opsTab, edgePadding = 0.dp) {
@@ -1619,13 +1441,13 @@ fun AyuMitraProApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    t(lang, "कौटुंबिक आरोग्य वॉल्ट", "पारिवारिक स्वास्थ्य वॉल्ट", "Family Health Vault"),
+                                    "Family Health Vault",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 TextButton(onClick = { activePortal = previousPortal }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1703,13 +1525,13 @@ fun AyuMitraProApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    t(lang, "क्लाउड बॅकअप व सिंक", "क्लाउड बैकअप और सिंक", "Live Cloud Backend & Sync"),
+                                    "Live Cloud Backend & Sync",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 TextButton(onClick = { activePortal = previousPortal }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1847,13 +1669,13 @@ fun AyuMitraProApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    t(lang, "औषधे, लॅब व स्मरणपत्रे", "दवाइयां, लैब और रिमाइंडर", "Pharmacy, E-Lab & Reminders"),
+                                    "Pharmacy, E-Lab & Reminders",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 TextButton(onClick = { activePortal = previousPortal }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
                             ScrollableTabRow(selectedTabIndex = serviceTab, edgePadding = 0.dp) {
@@ -2044,13 +1866,13 @@ fun AyuMitraProApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    t(lang, "बिलिंग व उत्पन्न अहवाल", "बिलिंग और आय विवरण", "Billing & Revenue Analytics"),
+                                    "Billing & Revenue Analytics",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 TextButton(onClick = { activePortal = previousPortal }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -2227,13 +2049,13 @@ fun AyuMitraProApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    t(lang, "लाईव्ह व्हिडिओ व चॅट रूम", "लाइव वीडियो और चैट रूम", "Live Video & Chat Room"),
+                                    "Live Video & Chat Room",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 TextButton(onClick = { activePortal = previousPortal }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -2376,46 +2198,38 @@ fun AyuMitraProApp(
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) {
-                                    Text(t(lang, "<- मागे", "<- पीछे", "<- Back"))
+                                    Text("<- Back")
                                 }
                             }
-
-                            PortalHeroBanner(
-                                title = t(lang, "नमस्कार ${sessionPatientName.ifBlank { "मित्र" }} • तुमचे आरोग्य केंद्र", "नमस्ते ${sessionPatientName.ifBlank { "मित्र" }} • आपका स्वास्थ्य केंद्र", "Welcome ${sessionPatientName.ifBlank { "Friend" }} • Smart Care Hub"),
-                                subtitle = t(lang, "डॉक्टर, ट्रीटमेंट फी, लॅब दर, योग व आयुर्वेद स्टोअर एकाच ठिकाणी", "डॉक्टर, ट्रीटमेंट शुल्क, लैब दर, योग और आयुर्वेद स्टोर एक ही जगह", "Doctors, treatment fees, lab rates, live yoga & wellness store"),
-                                badge = t(lang, "रुग्ण पोर्टल • लाईव्ह", "मरीज़ पोर्टल • लाइव", "PATIENT PORTAL • ACTIVE"),
-                                accentStart = Color(0xFF0D5C46),
-                                accentEnd = Color(0xFF1565C0)
-                            )
 
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                 Button(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "AYU_COMPANION" },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                                ) { Text(t(lang, "वेलनेस / योग / स्टोअर", "वेलनेस / योग / स्टोर", "Wellness / Yoga / Store"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                ) { Text("Wellness / Yoga / Store", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "FAMILY_VAULT" },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                                ) { Text(t(lang, "फॅमिली वॉल्ट", "फैमिली वॉल्ट", "Family Vault"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                ) { Text("Family Vault", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                                 OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "CARE_SERVICES" },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                ) { Text(t(lang, "ऑर्डर/लॅब", "ऑर्डर/लैब", "Order/Lab"), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                ) { Text("Order/Lab", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "CLINIC_OPS_SUITE" },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                ) { Text(t(lang, "हेल्थ/TPA", "हेल्थ/TPA", "Health/TPA"), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                ) { Text("Health/TPA", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "TELECONSULT" },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                ) { Text(t(lang, "कॉल/चॅट", "कॉल/चैट", "Call/Chat"), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                ) { Text("Call/Chat", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                             }
 
                             Card(
@@ -2428,21 +2242,21 @@ fun AyuMitraProApp(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(t(lang, "आणीबाणी रुग्णवाहिका (108 / 112)", "आपातकालीन एम्बुलेंस (108 / 112)", "Emergency Ambulance (108 / 112)"), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                                    Text("Emergency Ambulance (108 / 112)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                     Button(
                                         onClick = { onDialNumber("108") },
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                         modifier = Modifier.height(30.dp)
-                                    ) { Text("108", fontSize = 11.sp) }
+                                    ) { Text("Call 108", fontSize = 11.sp) }
                                 }
                             }
 
                             ScrollableTabRow(selectedTabIndex = patTab, edgePadding = 0.dp) {
-                                Tab(selected = patTab == 0, onClick = { patTab = 0 }, text = { Text(t(lang, "डॉक्टर्स व फी", "डॉक्टर व फीस", "Doctors & Fees"), fontSize = 12.sp) })
-                                Tab(selected = patTab == 1, onClick = { patTab = 1 }, text = { Text(t(lang, "हॉस्पिटल्स", "अस्पताल", "Hospitals"), fontSize = 12.sp) })
-                                Tab(selected = patTab == 2, onClick = { patTab = 2 }, text = { Text(t(lang, "लॅब्स", "लैब्स", "Labs"), fontSize = 12.sp) })
-                                Tab(selected = patTab == 3, onClick = { patTab = 3 }, text = { Text("Bookings (${bookedAppointments.size})", fontSize = 12.sp) })
+                                Tab(selected = patTab == 0, onClick = { patTab = 0 }, text = { Text("Doctors & Fees", fontSize = 12.sp) })
+                                Tab(selected = patTab == 1, onClick = { patTab = 1 }, text = { Text("Hospitals", fontSize = 12.sp) })
+                                Tab(selected = patTab == 2, onClick = { patTab = 2 }, text = { Text("Labs", fontSize = 12.sp) })
+                                Tab(selected = patTab == 3, onClick = { patTab = 3 }, text = { Text("My Bookings (${bookedAppointments.size})", fontSize = 12.sp) })
                                 Tab(selected = patTab == 4, onClick = { patTab = 4 }, text = { Text("ABHA & Diet", fontSize = 12.sp) })
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -2472,14 +2286,14 @@ fun AyuMitraProApp(
                                         OutlinedTextField(
                                             value = bookingPatientName,
                                             onValueChange = { bookingPatientName = it },
-                                            label = { Text(t(lang, "तुमचे नाव", "आपका नाम", "Your Name")) },
+                                            label = { Text("Your Name") },
                                             modifier = Modifier.weight(1f),
                                             singleLine = true
                                         )
                                         OutlinedTextField(
                                             value = bookingPatientMobile,
                                             onValueChange = { bookingPatientMobile = it },
-                                            label = { Text(t(lang, "मोबाईल", "मोबाइल", "Mobile")) },
+                                            label = { Text("Mobile") },
                                             modifier = Modifier.weight(1f),
                                             singleLine = true
                                         )
@@ -2496,23 +2310,19 @@ fun AyuMitraProApp(
                                     val isSelected = selectedDocId == docItem.id
                                     Card(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                                        shape = RoundedCornerShape(14.dp),
                                         border = BorderStroke(if (isSelected) 2.dp else 1.dp, MaterialTheme.colorScheme.primary)
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp)) {
-                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                 Text(docItem.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                                Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(8.dp)) {
-                                                    Text("Fee: ₹${docItem.consultFee}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                                }
+                                                Text("Consult: ₹${docItem.consultFee}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
                                             }
                                             Text("${docItem.qualification} • ${docItem.specialty} (${docItem.city}) • ★ ${docItem.rating}", fontSize = 12.sp)
                                             Text("Exp: ${docItem.experienceYears} yrs", fontSize = 11.sp, color = Color.DarkGray)
 
                                             if (docItem.treatments.isNotEmpty()) {
                                                 Spacer(modifier = Modifier.height(8.dp))
-                                                Text(t(lang, "उपलब्ध ट्रीटमेंट व फी:", "उपलब्ध ट्रीटमेंट और फीस:", "Treatments & Fees:"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                                Text("Treatments & Fees:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                                                 docItem.treatments.forEach { tr ->
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -2525,7 +2335,7 @@ fun AyuMitraProApp(
                                             }
 
                                             Spacer(modifier = Modifier.height(8.dp))
-                                            Text(t(lang, "उपलब्ध वेळ:", "उपलब्ध समय:", "Available Time Slots:"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                            Text("Available Time Slots:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                                                 docItem.slots.take(2).forEach { sl ->
                                                     FilterChip(
@@ -2579,7 +2389,7 @@ fun AyuMitraProApp(
                                                     bookedAlert = "${docItem.name} सोबत $chosenSlot वाजताची अपॉइंटमेंट (Fee: ₹${docItem.consultFee}) कन्फर्म झाली आहे!"
                                                 },
                                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                                            ) { Text(t(lang, "स्लॉट बुक करा • ₹${docItem.consultFee}", "स्लॉट बुक करें • ₹${docItem.consultFee}", "Book Slot • ₹${docItem.consultFee} (${if (isSelected) selectedSlot else docItem.slots.first()})"), fontSize = 12.sp) }
+                                            ) { Text("Book Slot • ₹${docItem.consultFee} (${if (isSelected) selectedSlot else docItem.slots.first()})", fontSize = 12.sp) }
                                         }
                                     }
                                 }
@@ -2688,6 +2498,9 @@ fun AyuMitraProApp(
                                                     Text("- ${r.patientName} (${r.visitLabel}): ${r.diagnosis}", fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
                                                 }
                                             }
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            Text("आयुर्वेदिक निरोगी जीवनशैली मार्गदर्शक", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("- दिनचर्या: सूर्योदयापूर्वी उठणे, कोमट पाणी पिणे व नियमित व्यायाम/प्राणायाम करणे.\n- ऋतुचर्या व सात्त्विक आहार: ऋतूनुसार ताजे व पचायला हलके अन्न घेणे.\n- योग्य निद्रा: रात्री वेळेवर झोपणे.\n\nटीप: हा विभाग सामान्य आरोग्य मार्गदर्शनासाठी आहे; कोणत्याही उपचारासाठी डॉक्टरांचा सल्ला घ्या.", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                                         }
                                     }
                                 }
@@ -2715,8 +2528,8 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(t(lang, "हॉस्पिटल व लॅब नोंदणी", "अस्पताल और लैब पंजीकरण", "Hospital & Lab Onboarding"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text(t(lang, "<- मागे", "<- पीछे", "<- Back")) }
+                                Text("Hospital & Lab Onboarding", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Back") }
                             }
                             TabRow(selectedTabIndex = tab) {
                                 Tab(selected = tab == 0, onClick = { tab = 0; msg = "" }, text = { Text("Hospital") })
@@ -2793,8 +2606,8 @@ fun AyuMitraProApp(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(t(lang, "फार्मसी व IPD वॉर्ड", "फार्मेसी और IPD वार्ड", "Pharmacy & IPD Ward"), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "DOCTOR" }) { Text(t(lang, "<- मागे", "<- पीछे", "<- Back")) }
+                                Text("Pharmacy & IPD Ward", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "DOCTOR" }) { Text("<- Back") }
                             }
                             Text("Pharmacy Stock & Low-Stock Alert:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -2941,7 +2754,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(t(lang, "OPD टोकन कतार", "OPD टोकन कतार", "OPD Queue"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                Text("OPD Queue - $clinicName", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                                 OutlinedButton(
                                     onClick = { previousPortal = "RECEPTION"; activePortal = "CLINIC_OPS_SUITE" },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
@@ -2953,15 +2766,9 @@ fun AyuMitraProApp(
                                 OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                                     Text("TV", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
-                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text(t(lang, "<- बाहेर", "<- बाहर", "<- Exit")) }
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
-                            PortalHeroBanner(
-                                title = clinicName,
-                                subtitle = "$docName • ${t(lang, "सक्रिय कतार: ${opdQueue.size} रुग्ण", "सक्रिय कतार: ${opdQueue.size} मरीज", "Active Queue: ${opdQueue.size} Patients")}",
-                                badge = t(lang, "रिसेप्शन डेस्क", "रिसेप्शन डेस्क", "RECEPTION DESK"),
-                                accentStart = Color(0xFF1565C0),
-                                accentEnd = Color(0xFF0D5C46)
-                            )
+                            Spacer(modifier = Modifier.height(10.dp))
                             OutlinedTextField(value = pName, onValueChange = { pName = it }, label = { Text("Patient Full Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3080,14 +2887,18 @@ fun AyuMitraProApp(
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(docName, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text(t(lang, "<- बाहेर", "<- बाहर", "<- Exit")) }
+                                TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
-                            PortalHeroBanner(
-                                title = t(lang, "डॉक्टर कन्सल्टेशन केबिन", "डॉक्टर कंसल्टेशन केबिन", "Doctor Clinical Cabin"),
-                                subtitle = "$docQualification • $docSpecialty • ${t(lang, "फी: ₹$consultVal", "फीस: ₹$consultVal", "Fee: ₹$consultVal")}",
-                                badge = t(lang, "डिजिटल Rx व AI सहाय्य", "डिजिटल Rx और AI सहायता", "SMART EMR • AI COPILOT"),
-                                accentStart = Color(0xFF0D5C46),
-                                accentEnd = Color(0xFF00695C)
+                            Text(
+                                when (letterheadMode) {
+                                    "GALLERY_IMAGE" -> "Mode: Gallery Letterhead (${galleryLetterheadLabel.ifBlank { "Image Ready" }}) • Fee: ₹$consultVal"
+                                    "CUSTOM_PREPRINTED" -> "Mode: Pre-Printed Paper (${topMm}mm Top) • Fee: ₹$consultVal"
+                                    else -> "Mode: App Built-in Letterhead • Fee: ₹$consultVal"
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 6.dp)
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                                 OutlinedButton(
@@ -3110,7 +2921,7 @@ fun AyuMitraProApp(
 
                             ScrollableTabRow(selectedTabIndex = docTab, edgePadding = 0.dp) {
                                 Tab(selected = docTab == 0, onClick = { docTab = 0 }, text = { Text("Rx + AI", fontSize = 12.sp) })
-                                Tab(selected = docTab == 1, onClick = { docTab = 1 }, text = { Text(t(lang, "फी व लेटरहेड", "फीस व लेटरहेड", "Fees & Letterhead"), fontSize = 12.sp) })
+                                Tab(selected = docTab == 1, onClick = { docTab = 1 }, text = { Text("Fees & Letterhead", fontSize = 12.sp) })
                                 Tab(selected = docTab == 2, onClick = { docTab = 2 }, text = { Text("EMR (${emrRecords.size})", fontSize = 12.sp) })
                                 Tab(selected = docTab == 3, onClick = { docTab = 3 }, text = { Text("Slots (${bookedAppointments.size})", fontSize = 12.sp) })
                             }
@@ -3230,6 +3041,47 @@ fun AyuMitraProApp(
                                             },
                                             modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
                                         ) { Text("Referral", fontSize = 10.sp) }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    when {
+                                        docSpecialty.equals("Dental", ignoreCase = true) -> {
+                                            Text("FDI 32-Teeth Dental Chart:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                listOf("18", "16", "14", "11", "21", "24", "26", "28").forEach { tNo ->
+                                                    AssistChip(onClick = { specialtyNote = "Upper Tooth #$tNo (FDI)" }, label = { Text(tNo, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                listOf("48", "46", "44", "41", "31", "34", "36", "38").forEach { tNo ->
+                                                    AssistChip(onClick = { specialtyNote = "Lower Tooth #$tNo (FDI)" }, label = { Text(tNo, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                        docSpecialty.equals("Ayurveda", ignoreCase = true) -> {
+                                            Text("प्रकृती व पंचकर्म (Ayurveda):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf("वात-पित्त", "पित्त-कफ", "वात-कफ", "पंचकर्म").forEach { pk ->
+                                                    AssistChip(onClick = { specialtyNote = pk }, label = { Text(pk, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                        docSpecialty.equals("Homeopathy", ignoreCase = true) -> {
+                                            Text("Homeopathy Potency:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf("30C", "200C", "1M", "Q").forEach { pot ->
+                                                    AssistChip(onClick = { specialtyNote = "Potency $pot" }, label = { Text(pot, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            Text("Quick Allergy Tag:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf("None", "Penicillin", "Sulfa", "NSAID").forEach { al ->
+                                                    AssistChip(onClick = { allergies = al }, label = { Text(al, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
                                     }
 
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -3672,14 +3524,9 @@ fun AyuMitraProApp(
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
-                            Text(t(lang, "ओनर मास्टर कंट्रोल", "ओनर मास्टर कंट्रोल", "Owner Master Control"), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            PortalHeroBanner(
-                                title = t(lang, "मालक नियंत्रण कक्ष (976350)", "ओनर कंट्रोल पैनल (976350)", "Owner Command Center (976350)"),
-                                subtitle = t(lang, "योग वर्ग, प्रोडक्ट्स, डॉक्टर्स व फी व्यवस्थापित करा", "योग कक्षाएं, उत्पाद, डॉक्टर और फीस प्रबंधित करें", "Manage Yoga classes, products, doctors & fees"),
-                                badge = t(lang, "प्रशासकीय मोड", "एडमिन मोड", "ADMIN CONSOLE"),
-                                accentStart = Color(0xFF1B5E20),
-                                accentEnd = Color(0xFF283593)
-                            )
+                            Text("Owner Master Control", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("Code 976350 • Add Yoga Classes, Products, Doctors & Fees", fontSize = 12.sp)
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -3891,7 +3738,7 @@ fun AyuMitraProApp(
                         }
 
                         item {
-                            TextButton(onClick = { isOwnerMode = false; activePortal = "LOGIN" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text(t(lang, "लॉगआउट", "लॉगआउट", "Logout")) }
+                            TextButton(onClick = { isOwnerMode = false; activePortal = "LOGIN" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Logout") }
                         }
                     }
                 }
@@ -3909,30 +3756,15 @@ fun AyuMitraProApp(
                     var wrongPinCount by remember { mutableStateOf(0) }
                     var errText by remember { mutableStateOf("") }
 
-                    LazyColumn(modifier = Modifier.fillMaxSize().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("AyuMitra Pro", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(t(lang, "सर्व पॅथी डॉक्टर्स • हॉस्पिटल्स • लॅब्स • योग व आयुर्वेद", "सभी पैथी डॉक्टर्स • हॉस्पिटल • लैब • योग व आयुर्वेद", "Healthcare, Hospital OS & Ayurveda Companion"), fontSize = 12.sp)
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            PortalHeroBanner(
-                                title = "AyuMitra Pro",
-                                subtitle = t(
-                                    lang,
-                                    "आधुनिक क्लिनिक, आयुर्वेद, योग व आरोग्य व्यवस्था",
-                                    "आधुनिक क्लिनिक, आयुर्वेद, योग और स्वास्थ्य व्यवस्था",
-                                    "Smart Clinical OS, Ayurveda, Yoga & Wellness"
-                                ),
-                                badge = t(lang, "सर्व पॅथी • हॉस्पिटल • लॅब • योग", "सभी पैथी • अस्पताल • लैब • योग", "MULTI-SPECIALTY • WELLNESS"),
-                                accentStart = Color(0xFF094A38),
-                                accentEnd = Color(0xFF1565C0)
-                            )
-
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, Color(0xFF81C784))
-                            ) {
+                            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)), shape = RoundedCornerShape(12.dp)) {
                                 Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked = consentAccepted, onCheckedChange = { consentAccepted = it; errText = ""; saveState() })
                                     Text(
@@ -3944,20 +3776,20 @@ fun AyuMitraProApp(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             TabRow(selectedTabIndex = loginTab) {
-                                Tab(selected = loginTab == 0, onClick = { loginTab = 0; errText = "" }, text = { Text(t(lang, "रुग्ण", "मरीज़", "Patient"), fontSize = 12.sp) })
-                                Tab(selected = loginTab == 1, onClick = { loginTab = 1; errText = "" }, text = { Text(t(lang, "डॉक्टर", "डॉक्टर", "Doctor"), fontSize = 12.sp) })
-                                Tab(selected = loginTab == 2, onClick = { loginTab = 2; errText = "" }, text = { Text(t(lang, "रिसेप्शन", "रिसेप्शन", "Reception"), fontSize = 12.sp) })
+                                Tab(selected = loginTab == 0, onClick = { loginTab = 0; errText = "" }, text = { Text("Patient", fontSize = 12.sp) })
+                                Tab(selected = loginTab == 1, onClick = { loginTab = 1; errText = "" }, text = { Text("Doctor", fontSize = 12.sp) })
+                                Tab(selected = loginTab == 2, onClick = { loginTab = 2; errText = "" }, text = { Text("Reception", fontSize = 12.sp) })
                             }
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
 
                             if (loginTab == 0) {
-                                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFFD0E2DC))) {
+                                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                                     Column(modifier = Modifier.padding(18.dp)) {
-                                        Text(t(lang, "रुग्ण प्रवेश (Mobile / Email)", "मरीज़ लॉगिन (Mobile / Email)", "Patient Login (Mobile / Email)"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text(t(lang, "रुग्ण लॉगिन (Mobile / Email)", "मरीज़ लॉगिन (Mobile / Email)", "Patient Login (Mobile / Email)"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
                                         Spacer(modifier = Modifier.height(8.dp))
                                         OutlinedTextField(value = patName, onValueChange = { patName = it }, label = { Text(t(lang, "पूर्ण नाव", "पूरा नाम", "Full Name")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(6.dp))
-                                        OutlinedTextField(value = patContact, onValueChange = { patContact = it }, label = { Text(t(lang, "मोबाईल नंबर किंवा ईमेल", "मोबाइल नंबर या ईमेल", "Mobile Number / Email ID")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(value = patContact, onValueChange = { patContact = it }, label = { Text("Mobile Number / Email ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(6.dp))
                                         OutlinedTextField(value = patCity, onValueChange = { patCity = it }, label = { Text(t(lang, "शहर / लोकेशन", "शहर / लोकेशन", "City / Location")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Spacer(modifier = Modifier.height(12.dp))
@@ -3974,15 +3806,15 @@ fun AyuMitraProApp(
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth().height(48.dp)
-                                        ) { Text(t(lang, "प्रवेश करा", "प्रवेश करें", "Continue"), fontWeight = FontWeight.Bold) }
+                                        ) { Text(t(lang, "प्रवेश करा", "प्रवेश करें", "Continue")) }
                                     }
                                 }
                             } else if (loginTab == 1) {
-                                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFFD0E2DC))) {
+                                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                                     Column(modifier = Modifier.padding(18.dp)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            FilterChip(selected = !isNewDoc, onClick = { isNewDoc = false; errText = "" }, label = { Text(t(lang, "लॉगिन", "लॉगिन", "Login"), fontSize = 11.sp) }, modifier = Modifier.weight(1f))
-                                            FilterChip(selected = isNewDoc, onClick = { isNewDoc = true; errText = "" }, label = { Text(t(lang, "नवीन नोंदणी", "नया पंजीकरण", "1st Time Reg."), fontSize = 11.sp) }, modifier = Modifier.weight(1f))
+                                            FilterChip(selected = !isNewDoc, onClick = { isNewDoc = false; errText = "" }, label = { Text("Login (ID/Pass)", fontSize = 11.sp) }, modifier = Modifier.weight(1f))
+                                            FilterChip(selected = isNewDoc, onClick = { isNewDoc = true; errText = "" }, label = { Text("1st Time Reg.", fontSize = 11.sp) }, modifier = Modifier.weight(1f))
                                         }
                                         Spacer(modifier = Modifier.height(8.dp))
                                         if (isNewDoc) {
@@ -4002,7 +3834,7 @@ fun AyuMitraProApp(
                                             Spacer(modifier = Modifier.height(12.dp))
                                             Button(
                                                 onClick = {
-                                                    if (!consentAccepted) errText = t(lang, "कृपया Privacy Policy व Location स्वीकार करा.", "कृपया Privacy Policy और Location स्वीकार करें।", "Please accept Privacy Policy & Location.")
+                                                    if (!consentAccepted) errText = "Please accept Privacy Policy & Location."
                                                     else if (docName.isBlank() || docRegNo.isBlank() || docIdInput.isBlank() || docPassInput.isBlank()) errText = "Please fill all * fields."
                                                     else {
                                                         docRegistered = true; savedDocId = docIdInput.trim(); savedDocPass = docPassInput
@@ -4018,7 +3850,7 @@ fun AyuMitraProApp(
                                             Spacer(modifier = Modifier.height(12.dp))
                                             Button(
                                                 onClick = {
-                                                    if (!consentAccepted) errText = t(lang, "कृपया Privacy Policy व Location स्वीकार करा.", "कृपया Privacy Policy और Location स्वीकार करें।", "Please accept Privacy Policy & Location.")
+                                                    if (!consentAccepted) errText = "Please accept Privacy Policy & Location."
                                                     else if (!docRegistered) { errText = "Complete 1st Time Registration first."; isNewDoc = true }
                                                     else if (docIdInput.trim().equals(savedDocId, true) && docPassInput == savedDocPass) { isOwnerMode = false; activePortal = "DOCTOR" }
                                                     else errText = "Invalid Mobile/Email ID or Password!"
@@ -4029,7 +3861,7 @@ fun AyuMitraProApp(
                                     }
                                 }
                             } else {
-                                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFFD0E2DC))) {
+                                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                                     Column(modifier = Modifier.padding(18.dp)) {
                                         OutlinedTextField(
                                             value = recPinInput, onValueChange = { if (it.length <= 4) recPinInput = it },
@@ -4040,7 +3872,7 @@ fun AyuMitraProApp(
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Button(
                                             onClick = {
-                                                if (!consentAccepted) errText = t(lang, "कृपया Privacy Policy व Location स्वीकार करा.", "कृपया Privacy Policy और Location स्वीकार करें।", "Please accept Privacy Policy & Location.")
+                                                if (!consentAccepted) errText = "Please accept Privacy Policy & Location."
                                                 else if (recPinInput == receptionPin) { isOwnerMode = false; activePortal = "RECEPTION" }
                                                 else errText = "Invalid Reception PIN!"
                                             },
@@ -4054,14 +3886,14 @@ fun AyuMitraProApp(
                             Spacer(modifier = Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
-                                    if (!consentAccepted) errText = t(lang, "कृपया Privacy Policy व Location स्वीकार करा.", "कृपया Privacy Policy और Location स्वीकार करें।", "Please accept Privacy Policy & Location.")
+                                    if (!consentAccepted) errText = "Please accept Privacy Policy & Location."
                                     else { isOwnerMode = false; activePortal = "HOSPITAL_LAB" }
                                 },
                                 modifier = Modifier.fillMaxWidth().height(46.dp)
                             ) {
-                                Text(if (isFreeLaunchMode) t(lang, "हॉस्पिटल व लॅब मोफत नोंदणी", "अस्पताल और लैब मुफ्त सूची", "Hospital & Lab Free Listing") else "Hospital & Lab Portal")
+                                Text(if (isFreeLaunchMode) "Hospital & Lab Free Listing" else "Hospital & Lab Portal")
                             }
-                            TextButton(onClick = { showOwnerBox = !showOwnerBox }, modifier = Modifier.padding(top = 8.dp)) { Text(t(lang, "ओनर प्रवेश", "ओनर लॉगिन", "Owner Access")) }
+                            TextButton(onClick = { showOwnerBox = !showOwnerBox }, modifier = Modifier.padding(top = 8.dp)) { Text("Owner Access") }
                             if (showOwnerBox) {
                                 OutlinedTextField(
                                     value = ownerPinInput, onValueChange = { if (it.length <= 6) ownerPinInput = it },
@@ -4070,4 +3902,35 @@ fun AyuMitraProApp(
                                     enabled = wrongPinCount < 3, modifier = Modifier.fillMaxWidth(), singleLine = true
                                 )
                                 Button(
-                                    
+                                    onClick = {
+                                        if (wrongPinCount >= 3) errText = "Locked! Restart app."
+                                        else if (ownerPinInput == "976350") { wrongPinCount = 0; ownerPinInput = ""; isOwnerMode = true; activePortal = "OWNER" }
+                                        else { wrongPinCount++; ownerPinInput = ""; errText = "Invalid Code! (${3 - wrongPinCount} left)" }
+                                    },
+                                    enabled = wrongPinCount < 3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                ) { Text("Unlock") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LangBar(lang: String, onSelect: (String) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("mr" to "मराठी", "hi" to "हिन्दी", "en" to "English").forEach { (code, label) ->
+            if (lang == code) {
+                Button(onClick = { onSelect(code) }, modifier = Modifier.weight(1f).height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                OutlinedButton(onClick = { onSelect(code) }, modifier = Modifier.weight(1f).height(36.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text(label, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
