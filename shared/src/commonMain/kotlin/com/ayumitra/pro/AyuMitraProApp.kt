@@ -161,6 +161,16 @@ data class ProConsultChatMsg(
     val text: String
 )
 
+data class ProBillingInvoice(
+    val invoiceNo: String,
+    val patientName: String,
+    val mobile: String,
+    val category: String,
+    val amount: Int,
+    val paymentMode: String,
+    val isPaid: Boolean
+)
+
 private fun t(lang: String, mr: String, hi: String, en: String): String = when (lang) {
     "mr" -> mr
     "hi" -> hi
@@ -282,6 +292,13 @@ fun AyuMitraProApp(
     val consultMessages = remember {
         mutableStateListOf(
             ProConsultChatMsg("Doctor", "नमस्कार! कृपया तुमची लक्षणे आणि जुने रिपोर्ट्स इथे शेअर करा.")
+        )
+    }
+
+    val billingInvoices = remember {
+        mutableStateListOf(
+            ProBillingInvoice("INV-1001", "Rahul Deshmukh", "9823001100", "OPD Consult", 400, "UPI", true),
+            ProBillingInvoice("INV-1002", "Sneha Kulkarni", "9823002200", "Lab / Diagnostics", 850, "Cash", false)
         )
     }
 
@@ -584,6 +601,28 @@ fun AyuMitraProApp(
         """.trimIndent()
     }
 
+    fun buildInvoiceHtml(inv: ProBillingInvoice): String {
+        return """
+            <html><body style='font-family:sans-serif;padding:28px;'>
+            <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;'>
+              <h2 style='color:#0D5C46;margin:0;'>$clinicName - TAX / SERVICE INVOICE</h2>
+              <p style='margin:2px 0;font-size:12px;'><b>Doctor:</b> $docName ($docQualification) | Reg: $docRegNo | Ph: $clinicPhone</p>
+              <p style='margin:2px 0;font-size:12px;'>$clinicAddress | UPI: $upiPaymentId</p>
+            </div>
+            <div style='background:#F1F8E9;padding:12px;margin:14px 0;border-radius:6px;font-size:13px;'>
+              <b>Invoice No:</b> ${inv.invoiceNo}<br/>
+              <b>Patient Name:</b> ${inv.patientName} | <b>Mobile:</b> ${inv.mobile}<br/>
+              <b>Service Category:</b> ${inv.category}<br/>
+              <b>Payment Mode:</b> ${inv.paymentMode} | <b>Status:</b> ${if (inv.isPaid) "PAID" else "PENDING"}
+            </div>
+            <div style='border:1px solid #0D5C46;padding:12px;border-radius:6px;font-size:16px;'>
+              <b>Total Amount:</b> Rs. ${inv.amount}
+            </div>
+            <p style='margin-top:32px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p>
+            </body></html>
+        """.trimIndent()
+    }
+
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = Color(0xFF0D5C46),
@@ -593,6 +632,170 @@ fun AyuMitraProApp(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (activePortal) {
+                "BILLING_ANALYTICS" -> {
+                    var billPatName by remember { mutableStateOf("") }
+                    var billMobile by remember { mutableStateOf("") }
+                    var billCategory by remember { mutableStateOf("OPD Consult") }
+                    var billAmountText by remember { mutableStateOf(defaultConsultFee) }
+                    var billMode by remember { mutableStateOf("UPI") }
+                    var billBanner by remember { mutableStateOf("") }
+
+                    val paidTotal = billingInvoices.filter { it.isPaid }.sumOf { it.amount }
+                    val pendingTotal = billingInvoices.filter { !it.isPaid }.sumOf { it.amount }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Billing & Revenue Analytics",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                TextButton(onClick = { activePortal = previousPortal }) {
+                                    Text("<- Back")
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Card(
+                                    modifier = Modifier.weight(1f),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("COLLECTED (PAID)", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                                        Text("Rs. $paidTotal", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                                    }
+                                }
+                                Card(
+                                    modifier = Modifier.weight(1f),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0))
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("PENDING DUES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF6C00))
+                                        Text("Rs. $pendingTotal", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF6C00))
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text("Generate New Invoice (UPI ID: $upiPaymentId):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                                    OutlinedTextField(
+                                        value = billPatName,
+                                        onValueChange = { billPatName = it },
+                                        label = { Text("Patient Name") },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                        singleLine = true
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                        OutlinedTextField(
+                                            value = billMobile,
+                                            onValueChange = { billMobile = it },
+                                            label = { Text("Mobile") },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                        OutlinedTextField(
+                                            value = billAmountText,
+                                            onValueChange = { billAmountText = it.filter { ch -> ch.isDigit() } },
+                                            label = { Text("Amount (Rs.)") },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                        listOf("OPD Consult", "IPD Ward", "Lab / Rx").forEach { cat ->
+                                            FilterChip(
+                                                selected = billCategory == cat,
+                                                onClick = { billCategory = cat },
+                                                label = { Text(cat, fontSize = 10.sp) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                        listOf("UPI", "Cash", "Card").forEach { mode ->
+                                            FilterChip(
+                                                selected = billMode == mode,
+                                                onClick = { billMode = mode },
+                                                label = { Text(mode, fontSize = 10.sp) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val amt = billAmountText.toIntOrNull() ?: 0
+                                            if (billPatName.isNotBlank() && amt > 0) {
+                                                val inv = ProBillingInvoice(
+                                                    invoiceNo = "INV-${billingInvoices.size + 1001}",
+                                                    patientName = billPatName.trim(),
+                                                    mobile = billMobile.trim(),
+                                                    category = billCategory,
+                                                    amount = amt,
+                                                    paymentMode = billMode,
+                                                    isPaid = billMode == "UPI" || billMode == "Cash"
+                                                )
+                                                billingInvoices.add(0, inv)
+                                                billPatName = ""; billMobile = ""
+                                                billBanner = "Created ${inv.invoiceNo} for Rs. ${inv.amount} (${inv.paymentMode})"
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    ) { Text("+ Create Invoice") }
+                                    if (billBanner.isNotEmpty()) {
+                                        Text(billBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Invoices (${billingInvoices.size}):", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+
+                        itemsIndexed(billingInvoices) { idx, inv ->
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${inv.invoiceNo} • ${inv.patientName}", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                        Text("Rs. ${inv.amount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Text("${inv.category} | Mode: ${inv.paymentMode} | ${if (inv.isPaid) "PAID" else "PENDING"}", fontSize = 12.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                        if (!inv.isPaid) {
+                                            Button(
+                                                onClick = { billingInvoices[idx] = inv.copy(isPaid = true) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                            ) { Text("Mark Paid", fontSize = 11.sp) }
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onPrintLetterheadHtml(buildInvoiceHtml(inv)) },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                        ) { Text("Print Bill", fontSize = 11.sp) }
+                                        OutlinedButton(
+                                            onClick = {
+                                                onShareWhatsAppText(
+                                                    inv.mobile,
+                                                    "Invoice ${inv.invoiceNo} from $clinicName: Patient ${inv.patientName}, Amount Rs. ${inv.amount} (${inv.paymentMode}). UPI: $upiPaymentId"
+                                                )
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                        ) { Text("WhatsApp", fontSize = 11.sp) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "TELECONSULT" -> {
                     var callActive by remember { mutableStateOf(true) }
                     var micOn by remember { mutableStateOf(true) }
@@ -1265,8 +1468,12 @@ fun AyuMitraProApp(
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("OPD Queue - $clinicName", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                OutlinedButton(
+                                    onClick = { previousPortal = "RECEPTION"; activePortal = "BILLING_ANALYTICS" },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) { Text("Bills", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                    Text("Smart TV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("TV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
@@ -1383,9 +1590,13 @@ fun AyuMitraProApp(
                                     )
                                 }
                                 OutlinedButton(
+                                    onClick = { previousPortal = "DOCTOR"; activePortal = "BILLING_ANALYTICS" },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) { Text("Bills", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(
                                     onClick = { previousPortal = "DOCTOR"; activePortal = "TELECONSULT" },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) { Text("Video/Chat", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) { Text("Call/Chat", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
                             ScrollableTabRow(selectedTabIndex = docTab, edgePadding = 0.dp) {
@@ -1651,10 +1862,22 @@ fun AyuMitraProApp(
                                                         followUpDays = followUpDays.trim()
                                                     )
                                                     emrRecords.add(0, newRec)
+                                                    billingInvoices.add(
+                                                        0,
+                                                        ProBillingInvoice(
+                                                            invoiceNo = "INV-${billingInvoices.size + 1001}",
+                                                            patientName = patName.trim(),
+                                                            mobile = patMobile.trim(),
+                                                            category = "OPD Consult",
+                                                            amount = consultVal,
+                                                            paymentMode = "UPI",
+                                                            isPaid = true
+                                                        )
+                                                    )
                                                     saveState()
                                                     val waMsg = "*$docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nFee: Rs. $consultVal"
                                                     onShareWhatsAppText(patMobile, waMsg)
-                                                    statusBanner = "EMR Saved & Shared on WhatsApp!"
+                                                    statusBanner = "EMR & Bill Saved + Shared on WhatsApp!"
                                                 } else statusBanner = "Enter Patient Name first."
                                             },
                                             modifier = Modifier.weight(1f).height(48.dp)
@@ -1849,7 +2072,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • Video & Chat Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • Billing & Analytics Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1859,6 +2082,7 @@ fun AyuMitraProApp(
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(onClick = { activePortal = "DOCTOR" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Doctor Cabin") }
+                            OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "BILLING_ANALYTICS" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Billing & Revenue Analytics") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "TELECONSULT" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Live Video & Chat Room") }
                             OutlinedButton(onClick = { activePortal = "RECEPTION" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("OPD Queue & Reception") }
                             OutlinedButton(onClick = { activePortal = "TV_DISPLAY" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Smart Waiting Room TV") }
