@@ -167,6 +167,8 @@ data class ProBillingInvoice(
     val mobile: String,
     val category: String,
     val amount: Int,
+    val discount: Int,
+    val splitInfo: String,
     val paymentMode: String,
     val isPaid: Boolean
 )
@@ -195,6 +197,15 @@ data class ProMedReminder(
     val timeSlot: String,
     val note: String,
     val enabled: Boolean
+)
+
+data class ProFamilyMember(
+    val id: String,
+    val memberName: String,
+    val relation: String,
+    val ageSex: String,
+    val bloodGroup: String,
+    val healthNote: String
 )
 
 private fun t(lang: String, mr: String, hi: String, en: String): String = when (lang) {
@@ -279,7 +290,8 @@ fun AyuMitraProApp(
     onPrintLetterheadHtml: (String) -> Unit = {},
     onShareWhatsAppText: (String, String) -> Unit = { _, _ -> },
     onDialNumber: (String) -> Unit = {},
-    onExportBackupJson: (String) -> Unit = {}
+    onExportBackupJson: (String) -> Unit = {},
+    onPullFromCloud: (String, String, (String?) -> Unit) -> Unit = { _, _, cb -> cb(null) }
 ) {
     var lang by remember { mutableStateOf("mr") }
     var activePortal by remember { mutableStateOf("LOGIN") }
@@ -320,6 +332,13 @@ fun AyuMitraProApp(
     var sessionPatientName by remember { mutableStateOf("") }
     var sessionPatientMobile by remember { mutableStateOf("") }
 
+    val familyMembers = remember {
+        mutableStateListOf(
+            ProFamilyMember("FM-1", "Self (Member)", "Self", "24y / M", "B+", "Routine Checkup"),
+            ProFamilyMember("FM-2", "Mother", "Mother", "52y / F", "O+", "BP / Sugar Monitoring")
+        )
+    }
+
     val pendingSyncQueue = remember { mutableStateListOf<String>() }
 
     val consultMessages = remember {
@@ -330,8 +349,8 @@ fun AyuMitraProApp(
 
     val billingInvoices = remember {
         mutableStateListOf(
-            ProBillingInvoice("INV-1001", "Rahul Deshmukh", "9823001100", "OPD Consult", 400, "UPI", true),
-            ProBillingInvoice("INV-1002", "Sneha Kulkarni", "9823002200", "Lab / Diagnostics", 850, "Cash", false)
+            ProBillingInvoice("INV-1001", "Rahul Deshmukh", "9823001100", "OPD Consult", 400, 0, "UPI Full", "UPI", true),
+            ProBillingInvoice("INV-1002", "Sneha Kulkarni", "9823002200", "Lab / Diagnostics", 850, 50, "UPI 500 + Cash 300", "Split (UPI+Cash)", false)
         )
     }
 
@@ -671,6 +690,7 @@ fun AyuMitraProApp(
     }
 
     fun buildInvoiceHtml(inv: ProBillingInvoice): String {
+        val netPayable = (inv.amount - inv.discount).coerceAtLeast(0)
         return """
             <html><body style='font-family:sans-serif;padding:28px;'>
             <div style='border-bottom:3px solid #0D5C46;padding-bottom:10px;'>
@@ -682,10 +702,11 @@ fun AyuMitraProApp(
               <b>Invoice No:</b> ${inv.invoiceNo}<br/>
               <b>Patient Name:</b> ${inv.patientName} | <b>Mobile:</b> ${inv.mobile}<br/>
               <b>Service Category:</b> ${inv.category}<br/>
-              <b>Payment Mode:</b> ${inv.paymentMode} | <b>Status:</b> ${if (inv.isPaid) "PAID" else "PENDING"}
+              <b>Gross Amount:</b> Rs. ${inv.amount} | <b>Discount:</b> Rs. ${inv.discount}<br/>
+              <b>Payment Mode:</b> ${inv.paymentMode} (${inv.splitInfo}) | <b>Status:</b> ${if (inv.isPaid) "PAID" else "PENDING"}
             </div>
             <div style='border:1px solid #0D5C46;padding:12px;border-radius:6px;font-size:16px;'>
-              <b>Total Amount:</b> Rs. ${inv.amount}
+              <b>Net Payable Amount:</b> Rs. $netPayable
             </div>
             <p style='margin-top:32px;text-align:right;color:#0D5C46;'><b>$digitalSignatureText</b></p>
             </body></html>
@@ -701,6 +722,94 @@ fun AyuMitraProApp(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (activePortal) {
+                "FAMILY_VAULT" -> {
+                    var famName by remember { mutableStateOf("") }
+                    var famRel by remember { mutableStateOf("Spouse / Child") }
+                    var famAgeSex by remember { mutableStateOf("") }
+                    var famBg by remember { mutableStateOf("B+") }
+                    var famNote by remember { mutableStateOf("") }
+                    var famBanner by remember { mutableStateOf("") }
+
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        item {
+                            LangBar(lang = lang, onSelect = { lang = it; saveState() })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Family Health Vault",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                TextButton(onClick = { activePortal = previousPortal }) {
+                                    Text("<- Back")
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text("Add Family Member Record:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                                    OutlinedTextField(value = famName, onValueChange = { famName = it }, label = { Text("Member Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                        OutlinedTextField(value = famRel, onValueChange = { famRel = it }, label = { Text("Relation") }, modifier = Modifier.weight(1f), singleLine = true)
+                                        OutlinedTextField(value = famAgeSex, onValueChange = { famAgeSex = it }, label = { Text("Age / Sex") }, modifier = Modifier.weight(1f), singleLine = true)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                        OutlinedTextField(value = famBg, onValueChange = { famBg = it }, label = { Text("Blood Group") }, modifier = Modifier.weight(1f), singleLine = true)
+                                        OutlinedTextField(value = famNote, onValueChange = { famNote = it }, label = { Text("BP / Sugar / Vaccine Note") }, modifier = Modifier.weight(2f), singleLine = true)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            if (famName.isNotBlank()) {
+                                                familyMembers.add(
+                                                    0,
+                                                    ProFamilyMember(
+                                                        id = "FM-${familyMembers.size + 1}",
+                                                        memberName = famName.trim(),
+                                                        relation = famRel.trim(),
+                                                        ageSex = famAgeSex.trim().ifBlank { "-" },
+                                                        bloodGroup = famBg.trim().ifBlank { "-" },
+                                                        healthNote = famNote.trim().ifBlank { "General Profile" }
+                                                    )
+                                                )
+                                                famName = ""; famAgeSex = ""; famNote = ""
+                                                famBanner = "Family member added to vault!"
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    ) { Text("+ Add Family Member") }
+                                    if (famBanner.isNotEmpty()) {
+                                        Text(famBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        items(familyMembers) { fm ->
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
+                                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${fm.memberName} (${fm.relation})", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text("${fm.ageSex} | Blood: ${fm.bloodGroup} | ${fm.healthNote}", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            sessionPatientName = fm.memberName
+                                            famBanner = "Selected ${fm.memberName} as active patient"
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) { Text("Select", fontSize = 11.sp) }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "CLOUD_SYNC" -> {
                     var syncBanner by remember { mutableStateOf("") }
                     var remotePayloadInput by remember { mutableStateOf("") }
@@ -778,11 +887,17 @@ fun AyuMitraProApp(
                                         ) { Text("Sync Now", fontSize = 12.sp) }
                                         OutlinedButton(
                                             onClick = {
-                                                onExportBackupJson(serializeBackup())
-                                                syncBanner = "Cloud snapshot exported!"
+                                                onPullFromCloud(cloudEndpointUrl.trim(), cloudOrgId.trim()) { pulled ->
+                                                    if (!pulled.isNullOrBlank() && restoreFromBackup(pulled.trim())) {
+                                                        lastCloudSyncLabel = "Pulled from Cloud ($cloudOrgId)"
+                                                        syncBanner = "Live cloud data pulled & applied!"
+                                                    } else {
+                                                        syncBanner = "No remote payload or pull not configured yet."
+                                                    }
+                                                }
                                             },
                                             modifier = Modifier.weight(1f).height(46.dp)
-                                        ) { Text("Export Payload", fontSize = 12.sp) }
+                                        ) { Text("Pull Cloud", fontSize = 12.sp) }
                                     }
                                     if (syncBanner.isNotEmpty()) {
                                         Text(syncBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
@@ -793,7 +908,14 @@ fun AyuMitraProApp(
                             Spacer(modifier = Modifier.height(10.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp)) {
-                                    Text("Pull / Apply Cloud Snapshot:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                    Text("Manual Snapshot Export / Restore:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                    OutlinedButton(
+                                        onClick = {
+                                            onExportBackupJson(serializeBackup())
+                                            syncBanner = "Cloud snapshot exported!"
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                    ) { Text("Export Snapshot") }
                                     OutlinedTextField(
                                         value = remotePayloadInput,
                                         onValueChange = { remotePayloadInput = it },
@@ -805,14 +927,14 @@ fun AyuMitraProApp(
                                         onClick = {
                                             if (restoreFromBackup(remotePayloadInput.trim())) {
                                                 remotePayloadInput = ""
-                                                lastCloudSyncLabel = "Pulled from Snapshot"
-                                                syncBanner = "Cloud snapshot applied successfully!"
+                                                lastCloudSyncLabel = "Restored from Snapshot"
+                                                syncBanner = "Snapshot applied successfully!"
                                             } else {
                                                 syncBanner = "Invalid snapshot format."
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                                    ) { Text("Apply Cloud Snapshot") }
+                                    ) { Text("Apply Snapshot") }
                                 }
                             }
                         }
@@ -1025,11 +1147,13 @@ fun AyuMitraProApp(
                     var billMobile by remember { mutableStateOf("") }
                     var billCategory by remember { mutableStateOf("OPD Consult") }
                     var billAmountText by remember { mutableStateOf(defaultConsultFee) }
+                    var billDiscountText by remember { mutableStateOf("0") }
+                    var billSplitText by remember { mutableStateOf("") }
                     var billMode by remember { mutableStateOf("UPI") }
                     var billBanner by remember { mutableStateOf("") }
 
-                    val paidTotal = billingInvoices.filter { it.isPaid }.sumOf { it.amount }
-                    val pendingTotal = billingInvoices.filter { !it.isPaid }.sumOf { it.amount }
+                    val paidTotal = billingInvoices.filter { it.isPaid }.sumOf { (it.amount - it.discount).coerceAtLeast(0) }
+                    val pendingTotal = billingInvoices.filter { !it.isPaid }.sumOf { (it.amount - it.discount).coerceAtLeast(0) }
 
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         item {
@@ -1094,8 +1218,24 @@ fun AyuMitraProApp(
                                         OutlinedTextField(
                                             value = billAmountText,
                                             onValueChange = { billAmountText = it.filter { ch -> ch.isDigit() } },
-                                            label = { Text("Amount (Rs.)") },
+                                            label = { Text("Gross (Rs.)") },
                                             modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                        OutlinedTextField(
+                                            value = billDiscountText,
+                                            onValueChange = { billDiscountText = it.filter { ch -> ch.isDigit() } },
+                                            label = { Text("Discount (Rs.)") },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                        OutlinedTextField(
+                                            value = billSplitText,
+                                            onValueChange = { billSplitText = it },
+                                            label = { Text("Split Note (e.g. UPI 200+Cash 200)") },
+                                            modifier = Modifier.weight(2f),
                                             singleLine = true
                                         )
                                     }
@@ -1110,7 +1250,7 @@ fun AyuMitraProApp(
                                         }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                                        listOf("UPI", "Cash", "Card").forEach { mode ->
+                                        listOf("UPI", "Cash", "Split (UPI+Cash)").forEach { mode ->
                                             FilterChip(
                                                 selected = billMode == mode,
                                                 onClick = { billMode = mode },
@@ -1122,6 +1262,7 @@ fun AyuMitraProApp(
                                     Button(
                                         onClick = {
                                             val amt = billAmountText.toIntOrNull() ?: 0
+                                            val disc = (billDiscountText.toIntOrNull() ?: 0).coerceAtMost(amt)
                                             if (billPatName.isNotBlank() && amt > 0) {
                                                 val inv = ProBillingInvoice(
                                                     invoiceNo = "INV-${billingInvoices.size + 1001}",
@@ -1129,13 +1270,16 @@ fun AyuMitraProApp(
                                                     mobile = billMobile.trim(),
                                                     category = billCategory,
                                                     amount = amt,
+                                                    discount = disc,
+                                                    splitInfo = billSplitText.trim().ifBlank { "$billMode Settlement" },
                                                     paymentMode = billMode,
-                                                    isPaid = billMode == "UPI" || billMode == "Cash"
+                                                    isPaid = true
                                                 )
                                                 billingInvoices.add(0, inv)
                                                 saveState()
-                                                billPatName = ""; billMobile = ""
-                                                billBanner = "Created ${inv.invoiceNo} for Rs. ${inv.amount} (${inv.paymentMode})"
+                                                billPatName = ""; billMobile = ""; billDiscountText = "0"; billSplitText = ""
+                                                val net = (amt - disc).coerceAtLeast(0)
+                                                billBanner = "Created ${inv.invoiceNo}: Net Rs. $net (Disc Rs. $disc)"
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
@@ -1151,13 +1295,15 @@ fun AyuMitraProApp(
                         }
 
                         itemsIndexed(billingInvoices) { idx, inv ->
+                            val net = (inv.amount - inv.discount).coerceAtLeast(0)
                             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("${inv.invoiceNo} • ${inv.patientName}", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                                        Text("Rs. ${inv.amount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("Net Rs. $net", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                                     }
-                                    Text("${inv.category} | Mode: ${inv.paymentMode} | ${if (inv.isPaid) "PAID" else "PENDING"}", fontSize = 12.sp)
+                                    Text("${inv.category} | Gross Rs. ${inv.amount} (Disc Rs. ${inv.discount}) | ${inv.splitInfo}", fontSize = 11.sp)
+                                    Text("Status: ${if (inv.isPaid) "PAID" else "PENDING"}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                                         if (!inv.isPaid) {
                                             Button(
@@ -1173,7 +1319,7 @@ fun AyuMitraProApp(
                                             onClick = {
                                                 onShareWhatsAppText(
                                                     inv.mobile,
-                                                    "Invoice ${inv.invoiceNo} from $clinicName: Patient ${inv.patientName}, Amount Rs. ${inv.amount} (${inv.paymentMode}). UPI: $upiPaymentId"
+                                                    "Invoice ${inv.invoiceNo} from $clinicName: Patient ${inv.patientName}, Net Rs. $net (${inv.splitInfo}). UPI: $upiPaymentId"
                                                 )
                                             },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
@@ -1349,6 +1495,10 @@ fun AyuMitraProApp(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f)
                                 )
+                                OutlinedButton(
+                                    onClick = { previousPortal = "PATIENT"; activePortal = "FAMILY_VAULT" },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) { Text("Family", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "PATIENT"; activePortal = "CARE_SERVICES" },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
@@ -1661,6 +1811,7 @@ fun AyuMitraProApp(
                                     onClick = {
                                         if (hName.isNotBlank() && hCity.isNotBlank()) {
                                             hospitals.add(0, ProSubscribedHospital(hName, hCity, hSpec, hPhone, "9 AM - 9 PM", 1))
+                                            saveState()
                                             hName = ""; hCity = ""; hSpec = ""; hPhone = ""
                                             msg = "Hospital listed for patients!"
                                         }
@@ -1691,6 +1842,7 @@ fun AyuMitraProApp(
                                         if (lName.isNotBlank() && lCity.isNotBlank()) {
                                             val finalTests = if (draftTests.isEmpty()) listOf(ProLabTestPrice("CBC", 300, "4 Hours")) else draftTests.toList()
                                             pathologyLabs.add(0, ProSubscribedLab(lName, lCity, lPhone, true, finalTests))
+                                            saveState()
                                             draftTests.clear(); lName = ""; lCity = ""; lPhone = ""
                                             msg = "Pathology Lab & Rates listed!"
                                         }
@@ -1916,8 +2068,8 @@ fun AyuMitraProApp(
 
                 "DOCTOR" -> {
                     var docTab by remember { mutableStateOf(0) }
-                    var patName by remember { mutableStateOf("") }
-                    var patMobile by remember { mutableStateOf("") }
+                    var patName by remember { mutableStateOf(sessionPatientName) }
+                    var patMobile by remember { mutableStateOf(sessionPatientMobile) }
                     var patAgeSex by remember { mutableStateOf("") }
                     var bpVal by remember { mutableStateOf("120/80") }
                     var sugarVal by remember { mutableStateOf("98 mg/dL") }
@@ -2271,6 +2423,8 @@ fun AyuMitraProApp(
                                                             mobile = patMobile.trim(),
                                                             category = "OPD Consult",
                                                             amount = consultVal,
+                                                            discount = 0,
+                                                            splitInfo = "UPI Full",
                                                             paymentMode = "UPI",
                                                             isPaid = true
                                                         )
@@ -2473,7 +2627,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • Cloud Sync Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • All Advanced Modules Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2484,6 +2638,7 @@ fun AyuMitraProApp(
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(onClick = { activePortal = "DOCTOR" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Doctor Cabin") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "CLOUD_SYNC" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Live Cloud Backend & Sync") }
+                            OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "FAMILY_VAULT" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Family Health Vault") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "CARE_SERVICES" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Medicine Orders, E-Lab & Reminders") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "BILLING_ANALYTICS" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Billing & Revenue Analytics") }
                             OutlinedButton(onClick = { previousPortal = "OWNER"; activePortal = "TELECONSULT" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Live Video & Chat Room") }
@@ -2687,4 +2842,3 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
-
