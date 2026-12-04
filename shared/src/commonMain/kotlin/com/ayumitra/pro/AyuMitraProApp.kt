@@ -112,10 +112,41 @@ data class ProSubscribedLab(
     val tests: List<ProLabTestPrice>
 )
 
+data class ProPatientEmrRecord(
+    val id: String,
+    val visitLabel: String,
+    val patientName: String,
+    val mobile: String,
+    val ageSex: String,
+    val bp: String,
+    val sugar: String,
+    val allergies: String,
+    val specialtyNote: String,
+    val chiefComplaints: String,
+    val diagnosis: String,
+    val advisedTests: String,
+    val pathyaDiet: String,
+    val medicines: List<ProMedicineItem>,
+    val fee: Int,
+    val followUpDays: String
+)
+
 private fun t(lang: String, mr: String, hi: String, en: String): String = when (lang) {
     "mr" -> mr
     "hi" -> hi
     else -> en
+}
+
+private fun detectAllergyWarning(drugs: List<ProMedicineItem>, allergies: String): String {
+    val names = drugs.map { it.name.lowercase() }
+    val allg = allergies.lowercase()
+    if (allg.contains("penicillin") && names.any { it.contains("amoxicillin") || it.contains("ampicillin") || it.contains("clavulanic") }) {
+        return "ALLERGY ALERT: Patient has Penicillin Allergy! Avoid Amoxicillin/Clavulanic Acid."
+    }
+    if (allg.contains("nsaid") && names.any { it.contains("aceclofenac") || it.contains("ibuprofen") || it.contains("diclofenac") }) {
+        return "ALLERGY ALERT: Patient has NSAID Allergy! Avoid Aceclofenac/Ibuprofen."
+    }
+    return ""
 }
 
 private fun suggestDiagnosisForComplaint(complaints: String): String {
@@ -314,8 +345,10 @@ fun AyuMitraProApp(
         )
     }
 
-    fun saveState() {
-        val payload = listOf(
+    val emrRecords = remember { mutableStateListOf<ProPatientEmrRecord>() }
+
+    fun serializeBackup(): String {
+        val header = listOf(
             lang,
             isFreeLaunchMode.toString(),
             consentAccepted.toString(),
@@ -340,20 +373,22 @@ fun AyuMitraProApp(
             customClinicHeaderNote,
             teleConsultUrl
         ).joinToString("||")
-        onSavePersistentState("AYUPRO_PAT_V1##$payload")
+        val rows = emrRecords.joinToString(";;") { r ->
+            val meds = r.medicines.joinToString("~") { m -> "${m.name}^${m.dose}^${m.timing}^${m.duration}^${m.instruction}" }
+            listOf(
+                r.id, r.visitLabel, r.patientName, r.mobile, r.ageSex, r.bp, r.sugar,
+                r.allergies, r.specialtyNote, r.chiefComplaints, r.diagnosis,
+                r.advisedTests, r.pathyaDiet, meds, r.fee.toString(), r.followUpDays
+            ).joinToString("|")
+        }
+        return "AYUPRO_EMR_V1##$header##$rows"
     }
 
-    LaunchedEffect(initialSavedState) {
-        val raw = when {
-            initialSavedState.startsWith("AYUPRO_PAT_V1##") -> initialSavedState.removePrefix("AYUPRO_PAT_V1##")
-            initialSavedState.startsWith("AYUPRO_AI_V1##") -> initialSavedState.removePrefix("AYUPRO_AI_V1##")
-            initialSavedState.startsWith("AYUPRO_IPD_V1##") -> initialSavedState.removePrefix("AYUPRO_IPD_V1##")
-            initialSavedState.startsWith("AYUPRO_Q_V1##") -> initialSavedState.removePrefix("AYUPRO_Q_V1##")
-            initialSavedState.startsWith("AYUPRO_LH_V1##") -> initialSavedState.removePrefix("AYUPRO_LH_V1##")
-            else -> ""
-        }
-        if (raw.isNotBlank()) {
-            val p = raw.split("||")
+    fun restoreFromBackup(raw: String): Boolean {
+        if (!raw.startsWith("AYUPRO_EMR_V1##") && !raw.startsWith("AYUPRO_PAT_V1##")) return false
+        return try {
+            val parts = raw.split("##")
+            val p = parts[1].split("||")
             if (p.size >= 22) {
                 lang = p[0]
                 isFreeLaunchMode = p[1].toBooleanStrictOrNull() ?: true
@@ -379,6 +414,39 @@ fun AyuMitraProApp(
                 customClinicHeaderNote = p[21]
                 if (p.size >= 23 && p[22].isNotBlank()) teleConsultUrl = p[22]
             }
+            if (parts.size > 2 && parts[2].isNotBlank()) {
+                emrRecords.clear()
+                parts[2].split(";;").forEach { row ->
+                    val f = row.split("|")
+                    if (f.size >= 16) {
+                        val meds = if (f[13].isBlank()) emptyList() else f[13].split("~").map { m ->
+                            val mp = m.split("^")
+                            ProMedicineItem(mp.getOrElse(0) { "" }, mp.getOrElse(1) { "" }, mp.getOrElse(2) { "" }, mp.getOrElse(3) { "" }, mp.getOrElse(4) { "" })
+                        }
+                        emrRecords.add(
+                            ProPatientEmrRecord(
+                                id = f[0], visitLabel = f[1], patientName = f[2], mobile = f[3], ageSex = f[4],
+                                bp = f[5], sugar = f[6], allergies = f[7], specialtyNote = f[8],
+                                chiefComplaints = f[9], diagnosis = f[10], advisedTests = f[11], pathyaDiet = f[12],
+                                medicines = meds, fee = f[14].toIntOrNull() ?: 400, followUpDays = f[15]
+                            )
+                        )
+                    }
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun saveState() {
+        onSavePersistentState(serializeBackup())
+    }
+
+    LaunchedEffect(initialSavedState) {
+        if (initialSavedState.isNotBlank()) {
+            restoreFromBackup(initialSavedState)
         }
     }
 
@@ -576,7 +644,7 @@ fun AyuMitraProApp(
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(14.dp)) {
-                                            Text("ABHA Digital Health ID & Reminders:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("ABHA Digital Health ID & Saved Prescriptions:", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
                                             OutlinedTextField(
                                                 value = abhaNumber,
                                                 onValueChange = { abhaNumber = it },
@@ -584,6 +652,14 @@ fun AyuMitraProApp(
                                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                                 singleLine = true
                                             )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            if (emrRecords.isEmpty()) {
+                                                Text("तुमची प्रिस्क्रिप्शन नोंदी इथे दिसतील.", fontSize = 12.sp, color = Color.Gray)
+                                            } else {
+                                                emrRecords.take(5).forEach { r ->
+                                                    Text("- ${r.patientName} (${r.visitLabel}): ${r.diagnosis}", fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
+                                                }
+                                            }
                                             Spacer(modifier = Modifier.height(10.dp))
                                             Text("Vaccination & Health Checkup Reminders:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                             Text("- Tetanus / Td Booster: Every 10 Years\n- Annual Influenza Vaccine: Recommended\n- Preventive Blood Sugar, BP & Lipid Check: Yearly", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
@@ -898,6 +974,8 @@ fun AyuMitraProApp(
                     var patAgeSex by remember { mutableStateOf("") }
                     var bpVal by remember { mutableStateOf("120/80") }
                     var sugarVal by remember { mutableStateOf("98 mg/dL") }
+                    var allergies by remember { mutableStateOf("None") }
+                    var specialtyNote by remember { mutableStateOf("") }
                     var chiefComplaints by remember { mutableStateOf("") }
                     var diagnosis by remember { mutableStateOf("") }
                     var advisedTests by remember { mutableStateOf("") }
@@ -910,10 +988,13 @@ fun AyuMitraProApp(
                     var medDays by remember { mutableStateOf("5 Days") }
                     var medNote by remember { mutableStateOf("After Food") }
                     var statusBanner by remember { mutableStateOf("") }
+                    var emrSearch by remember { mutableStateOf("") }
+                    var restorePaste by remember { mutableStateOf("") }
 
                     val consultVal = defaultConsultFee.toIntOrNull() ?: 400
                     val topMm = customTopMarginMm.toIntOrNull() ?: 65
                     val bottomMm = customBottomMarginMm.toIntOrNull() ?: 35
+                    val allergyAlert = detectAllergyWarning(rxDrugs, allergies)
                     val aiDiag = suggestDiagnosisForComplaint(chiefComplaints)
                     val aiTests = suggestTestsForComplaint(chiefComplaints)
                     val aiDiet = suggestDietForComplaint(chiefComplaints)
@@ -925,8 +1006,9 @@ fun AyuMitraProApp(
                         val rxBody = """
                             <div style='background:#F1F8E9;padding:10px;margin:10px 0;border-radius:6px;font-size:13px;'>
                               <b>Patient:</b> ${patName.ifBlank { "Patient" }} (${patAgeSex.ifBlank { "-" }}) | <b>Mobile:</b> $patMobile<br/>
-                              <b>Vitals:</b> BP: $bpVal | Sugar: $sugarVal<br/>
+                              <b>Vitals:</b> BP: $bpVal | Sugar: $sugarVal | <b>Allergy:</b> <span style='color:red;'>$allergies</span><br/>
                               ${if (chiefComplaints.isNotBlank()) "<b>C/O:</b> $chiefComplaints<br/>" else ""}
+                              ${if (specialtyNote.isNotBlank()) "<b>Specialty Note:</b> $specialtyNote<br/>" else ""}
                               <b>Diagnosis:</b> $diagnosis
                             </div>
                             <h3>Rx Prescription</h3>
@@ -962,271 +1044,435 @@ fun AyuMitraProApp(
                                 }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
-                            TabRow(selectedTabIndex = docTab) {
-                                Tab(selected = docTab == 0, onClick = { docTab = 0 }, text = { Text("Rx + AI Co-Pilot", fontSize = 12.sp) })
-                                Tab(selected = docTab == 1, onClick = { docTab = 1 }, text = { Text("Letterhead Setup", fontSize = 12.sp) })
+                            ScrollableTabRow(selectedTabIndex = docTab, edgePadding = 0.dp) {
+                                Tab(selected = docTab == 0, onClick = { docTab = 0 }, text = { Text("Rx + AI", fontSize = 12.sp) })
+                                Tab(selected = docTab == 1, onClick = { docTab = 1 }, text = { Text("Letterhead", fontSize = 12.sp) })
+                                Tab(selected = docTab == 2, onClick = { docTab = 2 }, text = { Text("EMR (${emrRecords.size})", fontSize = 12.sp) })
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                         }
 
-                        if (docTab == 0) {
-                            item {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = Color(0xFFFFFDF8),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(2.dp, Color(0xFF0D5C46))
-                                ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                if (letterheadMode == "BUILTIN") "APP DUMMY LETTERHEAD"
-                                                else "OWN LETTERHEAD (${topMm}mm TOP)",
-                                                fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46)
-                                            )
-                                            Button(
-                                                onClick = { onPrintLetterheadHtml(buildHtmlForSelectedLetterhead()) },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                                modifier = Modifier.height(30.dp)
-                                            ) { Text("Print / PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        when (docTab) {
+                            0 -> {
+                                item {
+                                    if (allergyAlert.isNotEmpty()) {
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                                        ) {
+                                            Text(allergyAlert, modifier = Modifier.padding(10.dp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                         }
-                                        Divider(thickness = 1.5.dp, color = Color(0xFF0D5C46), modifier = Modifier.padding(vertical = 6.dp))
-                                        if (letterheadMode == "BUILTIN") {
-                                            Text("$docName ($docQualification)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
-                                            Text("$docSpecialty | Reg: $docRegNo", fontSize = 11.sp)
-                                            Text("$clinicName - $clinicAddress | Ph: $clinicPhone", fontSize = 11.sp)
-                                            Text(clinicTiming, fontSize = 10.sp, color = Color.DarkGray)
-                                        } else {
-                                            Text("[Top ${topMm}mm reserved for pre-printed letterhead]", fontSize = 11.sp, color = Color.Gray)
-                                            if (customClinicHeaderNote.isNotBlank()) Text(customClinicHeaderNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                            Column(modifier = Modifier.padding(8.dp)) {
-                                                Text("Patient: ${patName.ifBlank { "____________" }} | Age/Sex: ${patAgeSex.ifBlank { "-" }}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                Text("BP: $bpVal | Sugar: $sugarVal", fontSize = 11.sp)
-                                                if (chiefComplaints.isNotBlank()) Text("C/O: $chiefComplaints", fontSize = 11.sp)
-                                                if (diagnosis.isNotBlank()) Text("Diagnosis: $diagnosis", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                                    }
+
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = Color(0xFFFFFDF8),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(2.dp, Color(0xFF0D5C46))
+                                    ) {
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    if (letterheadMode == "BUILTIN") "APP DUMMY LETTERHEAD"
+                                                    else "OWN LETTERHEAD (${topMm}mm TOP)",
+                                                    fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46)
+                                                )
+                                                Button(
+                                                    onClick = { onPrintLetterheadHtml(buildHtmlForSelectedLetterhead()) },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                    modifier = Modifier.height(30.dp)
+                                                ) { Text("Print / PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                            }
+                                            Divider(thickness = 1.5.dp, color = Color(0xFF0D5C46), modifier = Modifier.padding(vertical = 6.dp))
+                                            if (letterheadMode == "BUILTIN") {
+                                                Text("$docName ($docQualification)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                                                Text("$docSpecialty | Reg: $docRegNo", fontSize = 11.sp)
+                                                Text("$clinicName - $clinicAddress | Ph: $clinicPhone", fontSize = 11.sp)
+                                                Text(clinicTiming, fontSize = 10.sp, color = Color.DarkGray)
+                                            } else {
+                                                Text("[Top ${topMm}mm reserved for pre-printed letterhead]", fontSize = 11.sp, color = Color.Gray)
+                                                if (customClinicHeaderNote.isNotBlank()) Text(customClinicHeaderNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                Column(modifier = Modifier.padding(8.dp)) {
+                                                    Text("Patient: ${patName.ifBlank { "____________" }} | Age/Sex: ${patAgeSex.ifBlank { "-" }}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Text("BP: $bpVal | Sugar: $sugarVal | Allergy: $allergies", fontSize = 11.sp)
+                                                    if (chiefComplaints.isNotBlank()) Text("C/O: $chiefComplaints", fontSize = 11.sp)
+                                                    if (specialtyNote.isNotBlank()) Text("Specialty Note: $specialtyNote", fontSize = 11.sp, color = Color(0xFF1565C0))
+                                                    if (diagnosis.isNotBlank()) Text("Diagnosis: $diagnosis", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text("Rx", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
+                                            rxDrugs.forEachIndexed { idx, drug ->
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("${idx + 1}. ${drug.name} - ${drug.dose} | ${drug.timing} | ${drug.duration}", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                                    TextButton(onClick = { rxDrugs.removeAt(idx) }, contentPadding = PaddingValues(0.dp)) {
+                                                        Text("X", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                                    }
+                                                }
+                                            }
+                                            if (rxDrugs.isEmpty()) Text("Tap a Template below or add medicine...", fontSize = 11.sp, color = Color.Gray)
+                                            if (advisedTests.isNotBlank()) {
+                                                Text("Tests: $advisedTests", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0), modifier = Modifier.padding(top = 4.dp))
+                                            }
+                                            Divider(thickness = 1.dp, modifier = Modifier.padding(vertical = 6.dp))
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Fee: Rs. $consultVal", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
+                                                Text(if (letterheadMode == "BUILTIN") digitalSignatureText else "[Bottom ${bottomMm}mm reserved]", fontSize = 10.sp, color = Color(0xFF0D5C46))
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text("Rx", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
-                                        rxDrugs.forEachIndexed { idx, drug ->
-                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text("${idx + 1}. ${drug.name} - ${drug.dose} | ${drug.timing} | ${drug.duration}", fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                                TextButton(onClick = { rxDrugs.removeAt(idx) }, contentPadding = PaddingValues(0.dp)) {
-                                                    Text("X", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                    }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text("1-Tap Medical Certificates:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val pt = patName.ifBlank { "Mr./Ms. Patient" }
+                                                onPrintLetterheadHtml(buildCertificateHtml("MEDICAL FITNESS CERTIFICATE", "This is to certify that <b>$pt</b> (${patAgeSex.ifBlank { "Adult" }}) has been examined and found <b>MEDICALLY FIT</b>."))
+                                            },
+                                            modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
+                                        ) { Text("Fitness", fontSize = 10.sp) }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val pt = patName.ifBlank { "Mr./Ms. Patient" }
+                                                val dg = diagnosis.ifBlank { "Acute Illness" }
+                                                onPrintLetterheadHtml(buildCertificateHtml("SICK LEAVE CERTIFICATE", "This is to certify that <b>$pt</b> is under treatment for <b>$dg</b> and advised rest for <b>$followUpDays</b>."))
+                                            },
+                                            modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
+                                        ) { Text("Sick Leave", fontSize = 10.sp) }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val pt = patName.ifBlank { "Mr./Ms. Patient" }
+                                                val dg = diagnosis.ifBlank { "Specialist Opinion" }
+                                                onPrintLetterheadHtml(buildCertificateHtml("SPECIALIST REFERRAL", "Kindly evaluate <b>$pt</b> referred for <b>$dg</b>. BP: $bpVal, Sugar: $sugarVal."))
+                                            },
+                                            modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
+                                        ) { Text("Referral", fontSize = 10.sp) }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    when {
+                                        docSpecialty.equals("Dental", ignoreCase = true) -> {
+                                            Text("FDI 32-Teeth Dental Chart:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                listOf("18", "16", "14", "11", "21", "24", "26", "28").forEach { tNo ->
+                                                    AssistChip(onClick = { specialtyNote = "Upper Tooth #$tNo (FDI)" }, label = { Text(tNo, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                listOf("48", "46", "44", "41", "31", "34", "36", "38").forEach { tNo ->
+                                                    AssistChip(onClick = { specialtyNote = "Lower Tooth #$tNo (FDI)" }, label = { Text(tNo, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
                                                 }
                                             }
                                         }
-                                        if (rxDrugs.isEmpty()) Text("Tap a Template below or add medicine...", fontSize = 11.sp, color = Color.Gray)
-                                        if (advisedTests.isNotBlank()) {
-                                            Text("Tests: $advisedTests", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0), modifier = Modifier.padding(top = 4.dp))
-                                        }
-                                        Divider(thickness = 1.dp, modifier = Modifier.padding(vertical = 6.dp))
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Fee: Rs. $consultVal", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
-                                            Text(if (letterheadMode == "BUILTIN") digitalSignatureText else "[Bottom ${bottomMm}mm reserved]", fontSize = 10.sp, color = Color(0xFF0D5C46))
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("1-Tap Medical Certificates:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            val pt = patName.ifBlank { "Mr./Ms. Patient" }
-                                            onPrintLetterheadHtml(buildCertificateHtml("MEDICAL FITNESS CERTIFICATE", "This is to certify that <b>$pt</b> (${patAgeSex.ifBlank { "Adult" }}) has been examined and found <b>MEDICALLY FIT</b>."))
-                                        },
-                                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
-                                    ) { Text("Fitness", fontSize = 10.sp) }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val pt = patName.ifBlank { "Mr./Ms. Patient" }
-                                            val dg = diagnosis.ifBlank { "Acute Illness" }
-                                            onPrintLetterheadHtml(buildCertificateHtml("SICK LEAVE CERTIFICATE", "This is to certify that <b>$pt</b> is under treatment for <b>$dg</b> and advised rest for <b>$followUpDays</b>."))
-                                        },
-                                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
-                                    ) { Text("Sick Leave", fontSize = 10.sp) }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val pt = patName.ifBlank { "Mr./Ms. Patient" }
-                                            val dg = diagnosis.ifBlank { "Specialist Opinion" }
-                                            onPrintLetterheadHtml(buildCertificateHtml("SPECIALIST REFERRAL", "Kindly evaluate <b>$pt</b> referred for <b>$dg</b>. BP: $bpVal, Sugar: $sugarVal."))
-                                        },
-                                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)
-                                    ) { Text("Referral", fontSize = 10.sp) }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("1-Tap Templates:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                                templates.chunked(2).forEach { pair ->
-                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        pair.forEach { tpl ->
-                                            AssistChip(
-                                                onClick = {
-                                                    diagnosis = tpl.defaultDiagnosis
-                                                    rxDrugs.clear()
-                                                    rxDrugs.addAll(tpl.drugs)
-                                                    statusBanner = "Applied: ${tpl.templateName}"
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                label = { Text(tpl.templateName, fontSize = 11.sp, maxLines = 1) }
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(value = patName, onValueChange = { patName = it }, label = { Text("Patient Full Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(value = patMobile, onValueChange = { patMobile = it }, label = { Text("WhatsApp Mobile") }, modifier = Modifier.weight(1f), singleLine = true)
-                                    OutlinedTextField(value = patAgeSex, onValueChange = { patAgeSex = it }, label = { Text("Age / Sex") }, modifier = Modifier.weight(1f), singleLine = true)
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(value = bpVal, onValueChange = { bpVal = it }, label = { Text("BP") }, modifier = Modifier.weight(1f), singleLine = true)
-                                    OutlinedTextField(value = sugarVal, onValueChange = { sugarVal = it }, label = { Text("Sugar") }, modifier = Modifier.weight(1f), singleLine = true)
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = chiefComplaints, onValueChange = { chiefComplaints = it }, label = { Text("Chief Complaints (Fever, Acidity, Sugar, BP, Joint Pain...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-
-                                if (aiDiag.isNotEmpty() && diagnosis != aiDiag) {
-                                    Card(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
-                                        Row(modifier = Modifier.padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("AI Co-Pilot Suggestion:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF1565C0))
-                                                Text(aiDiag, fontSize = 11.sp)
+                                        docSpecialty.equals("Ayurveda", ignoreCase = true) -> {
+                                            Text("प्रकृती व पंचकर्म (Ayurveda):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf("वात-पित्त", "पित्त-कफ", "वात-कफ", "पंचकर्म").forEach { pk ->
+                                                    AssistChip(onClick = { specialtyNote = pk }, label = { Text(pk, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                                }
                                             }
-                                            Button(
-                                                onClick = {
-                                                    diagnosis = aiDiag
-                                                    if (advisedTests.isBlank()) advisedTests = aiTests
-                                                    if (aiDiet.isNotBlank()) pathyaDiet = aiDiet
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(30.dp)
-                                            ) { Text("Apply All", fontSize = 10.sp) }
+                                        }
+                                        docSpecialty.equals("Homeopathy", ignoreCase = true) -> {
+                                            Text("Homeopathy Potency:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf("30C", "200C", "1M", "Q").forEach { pot ->
+                                                    AssistChip(onClick = { specialtyNote = "Potency $pot" }, label = { Text(pot, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            Text("Quick Allergy Tag:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf("None", "Penicillin", "Sulfa", "NSAID").forEach { al ->
+                                                    AssistChip(onClick = { allergies = al }, label = { Text(al, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                                }
+                                            }
                                         }
                                     }
-                                }
 
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = diagnosis, onValueChange = { diagnosis = it }, label = { Text("Diagnosis (ICD-10)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = advisedTests, onValueChange = { advisedTests = it }, label = { Text("Advised Tests") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = pathyaDiet, onValueChange = { pathyaDiet = it }, label = { Text("Diet / Pathya") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = followUpDays, onValueChange = { followUpDays = it }, label = { Text("Follow-up / Rest Days") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("1 Tab", "2 Tab", "10 ml", "4 Globules").forEach { dOpt ->
-                                        FilterChip(selected = medDose == dOpt, onClick = { medDose = dOpt }, label = { Text(dOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("1-0-1", "1-1-1", "0-0-1", "1-0-0").forEach { tOpt ->
-                                        FilterChip(selected = medTiming == tOpt, onClick = { medTiming = tOpt }, label = { Text(tOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
-                                    }
-                                }
-                                OutlinedTextField(value = medName, onValueChange = { medName = it }, label = { Text("Medicine Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                    OutlinedTextField(value = medDays, onValueChange = { medDays = it }, label = { Text("Duration") }, modifier = Modifier.weight(1f), singleLine = true)
-                                    OutlinedTextField(value = medNote, onValueChange = { medNote = it }, label = { Text("Instruction") }, modifier = Modifier.weight(1f), singleLine = true)
-                                }
-                                Button(
-                                    onClick = {
-                                        if (medName.isNotBlank()) {
-                                            rxDrugs.add(ProMedicineItem(medName.trim(), medDose, medTiming, medDays, medNote))
-                                            medName = ""
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text("1-Tap Templates:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                    templates.chunked(2).forEach { pair ->
+                                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            pair.forEach { tpl ->
+                                                AssistChip(
+                                                    onClick = {
+                                                        diagnosis = tpl.defaultDiagnosis
+                                                        rxDrugs.clear()
+                                                        rxDrugs.addAll(tpl.drugs)
+                                                        statusBanner = "Applied: ${tpl.templateName}"
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    label = { Text(tpl.templateName, fontSize = 11.sp, maxLines = 1) }
+                                                )
+                                            }
                                         }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                                ) { Text("+ Add Medicine") }
+                                    }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    OutlinedTextField(value = patName, onValueChange = { patName = it }, label = { Text("Patient Full Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(value = patMobile, onValueChange = { patMobile = it }, label = { Text("WhatsApp Mobile") }, modifier = Modifier.weight(1f), singleLine = true)
+                                        OutlinedTextField(value = patAgeSex, onValueChange = { patAgeSex = it }, label = { Text("Age / Sex") }, modifier = Modifier.weight(1f), singleLine = true)
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(value = bpVal, onValueChange = { bpVal = it }, label = { Text("BP") }, modifier = Modifier.weight(1f), singleLine = true)
+                                        OutlinedTextField(value = sugarVal, onValueChange = { sugarVal = it }, label = { Text("Sugar") }, modifier = Modifier.weight(1f), singleLine = true)
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedTextField(value = chiefComplaints, onValueChange = { chiefComplaints = it }, label = { Text("Chief Complaints (Fever, Acidity, Sugar, BP, Joint Pain...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
+                                    if (aiDiag.isNotEmpty() && diagnosis != aiDiag) {
+                                        Card(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
+                                            Row(modifier = Modifier.padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text("AI Co-Pilot Suggestion:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF1565C0))
+                                                    Text(aiDiag, fontSize = 11.sp)
+                                                }
+                                                Button(
+                                                    onClick = {
+                                                        diagnosis = aiDiag
+                                                        if (advisedTests.isBlank()) advisedTests = aiTests
+                                                        if (aiDiet.isNotBlank()) pathyaDiet = aiDiet
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(30.dp)
+                                                ) { Text("Apply All", fontSize = 10.sp) }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedTextField(value = diagnosis, onValueChange = { diagnosis = it }, label = { Text("Diagnosis (ICD-10)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedTextField(value = advisedTests, onValueChange = { advisedTests = it }, label = { Text("Advised Tests") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedTextField(value = pathyaDiet, onValueChange = { pathyaDiet = it }, label = { Text("Diet / Pathya") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedTextField(value = followUpDays, onValueChange = { followUpDays = it }, label = { Text("Follow-up / Rest Days") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("1 Tab", "2 Tab", "10 ml", "4 Globules").forEach { dOpt ->
+                                            FilterChip(selected = medDose == dOpt, onClick = { medDose = dOpt }, label = { Text(dOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("1-0-1", "1-1-1", "0-0-1", "1-0-0").forEach { tOpt ->
+                                            FilterChip(selected = medTiming == tOpt, onClick = { medTiming = tOpt }, label = { Text(tOpt, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                    OutlinedTextField(value = medName, onValueChange = { medName = it }, label = { Text("Medicine Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                        OutlinedTextField(value = medDays, onValueChange = { medDays = it }, label = { Text("Duration") }, modifier = Modifier.weight(1f), singleLine = true)
+                                        OutlinedTextField(value = medNote, onValueChange = { medNote = it }, label = { Text("Instruction") }, modifier = Modifier.weight(1f), singleLine = true)
+                                    }
                                     Button(
                                         onClick = {
-                                            if (patName.isNotBlank()) {
-                                                val waMsg = "*$docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet"
-                                                onShareWhatsAppText(patMobile, waMsg)
-                                                statusBanner = "Shared on WhatsApp!"
-                                            } else statusBanner = "Enter Patient Name first."
+                                            if (medName.isNotBlank()) {
+                                                rxDrugs.add(ProMedicineItem(medName.trim(), medDose, medTiming, medDays, medNote))
+                                                medName = ""
+                                            }
                                         },
-                                        modifier = Modifier.weight(1f).height(48.dp)
-                                    ) { Text("Share WhatsApp", fontSize = 12.sp) }
-                                    OutlinedButton(
-                                        onClick = { onPrintLetterheadHtml(buildHtmlForSelectedLetterhead()) },
-                                        modifier = Modifier.weight(1f).height(48.dp)
-                                    ) { Text("Print / PDF", fontSize = 12.sp) }
-                                }
-                                if (statusBanner.isNotEmpty()) {
-                                    Text(statusBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                    ) { Text("+ Add Medicine") }
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                        Button(
+                                            onClick = {
+                                                if (patName.isNotBlank()) {
+                                                    val newRec = ProPatientEmrRecord(
+                                                        id = "EMR-${emrRecords.size + 101}",
+                                                        visitLabel = "Visit #${emrRecords.size + 1}",
+                                                        patientName = patName.trim(),
+                                                        mobile = patMobile.trim(),
+                                                        ageSex = patAgeSex.trim(),
+                                                        bp = bpVal.trim(),
+                                                        sugar = sugarVal.trim(),
+                                                        allergies = allergies.trim(),
+                                                        specialtyNote = specialtyNote.trim(),
+                                                        chiefComplaints = chiefComplaints.trim(),
+                                                        diagnosis = diagnosis.trim(),
+                                                        advisedTests = advisedTests.trim(),
+                                                        pathyaDiet = pathyaDiet.trim(),
+                                                        medicines = rxDrugs.toList(),
+                                                        fee = consultVal,
+                                                        followUpDays = followUpDays.trim()
+                                                    )
+                                                    emrRecords.add(0, newRec)
+                                                    saveState()
+                                                    val waMsg = "*$docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nFee: Rs. $consultVal"
+                                                    onShareWhatsAppText(patMobile, waMsg)
+                                                    statusBanner = "EMR Saved & Shared on WhatsApp!"
+                                                } else statusBanner = "Enter Patient Name first."
+                                            },
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) { Text("Save & WhatsApp", fontSize = 12.sp) }
+                                        OutlinedButton(
+                                            onClick = { onPrintLetterheadHtml(buildHtmlForSelectedLetterhead()) },
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) { Text("Print / PDF", fontSize = 12.sp) }
+                                    }
+                                    if (statusBanner.isNotEmpty()) {
+                                        Text(statusBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                    }
                                 }
                             }
-                        } else {
-                            item {
-                                Text("Choose Letterhead Option:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    FilterChip(
-                                        selected = letterheadMode == "BUILTIN",
-                                        onClick = { letterheadMode = "BUILTIN"; saveState() },
-                                        label = { Text("1. App Dummy Letterhead", fontSize = 11.sp) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    FilterChip(
-                                        selected = letterheadMode == "CUSTOM_PREPRINTED",
-                                        onClick = { letterheadMode = "CUSTOM_PREPRINTED"; saveState() },
-                                        label = { Text("2. My Own Letterhead", fontSize = 11.sp) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(10.dp))
-                                if (letterheadMode == "CUSTOM_PREPRINTED") {
-                                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Text("Doctor's Own Pre-Printed Paper Setup:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                            1 -> {
+                                item {
+                                    Text("Choose Letterhead Option:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        FilterChip(
+                                            selected = letterheadMode == "BUILTIN",
+                                            onClick = { letterheadMode = "BUILTIN"; saveState() },
+                                            label = { Text("1. App Dummy Letterhead", fontSize = 11.sp) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        FilterChip(
+                                            selected = letterheadMode == "CUSTOM_PREPRINTED",
+                                            onClick = { letterheadMode = "CUSTOM_PREPRINTED"; saveState() },
+                                            label = { Text("2. My Own Letterhead", fontSize = 11.sp) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    if (letterheadMode == "CUSTOM_PREPRINTED") {
+                                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD))) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Text("Doctor's Own Pre-Printed Paper Setup:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1565C0))
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    OutlinedTextField(
+                                                        value = customTopMarginMm,
+                                                        onValueChange = { customTopMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
+                                                        label = { Text("Top Blank (mm)") },
+                                                        modifier = Modifier.weight(1f), singleLine = true
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = customBottomMarginMm,
+                                                        onValueChange = { customBottomMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
+                                                        label = { Text("Bottom Blank (mm)") },
+                                                        modifier = Modifier.weight(1f), singleLine = true
+                                                    )
+                                                }
                                                 OutlinedTextField(
-                                                    value = customTopMarginMm,
-                                                    onValueChange = { customTopMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
-                                                    label = { Text("Top Blank (mm)") },
-                                                    modifier = Modifier.weight(1f), singleLine = true
-                                                )
-                                                OutlinedTextField(
-                                                    value = customBottomMarginMm,
-                                                    onValueChange = { customBottomMarginMm = it.filter { ch -> ch.isDigit() }; saveState() },
-                                                    label = { Text("Bottom Blank (mm)") },
-                                                    modifier = Modifier.weight(1f), singleLine = true
+                                                    value = customClinicHeaderNote,
+                                                    onValueChange = { customClinicHeaderNote = it; saveState() },
+                                                    label = { Text("Optional Branch / Sub-Header Note") },
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true
                                                 )
                                             }
-                                            OutlinedTextField(
-                                                value = customClinicHeaderNote,
-                                                onValueChange = { customClinicHeaderNote = it; saveState() },
-                                                label = { Text("Optional Branch / Sub-Header Note") },
-                                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true
-                                            )
+                                        }
+                                    } else {
+                                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Text("App Built-in Letterhead Details:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
+                                                OutlinedTextField(value = docName, onValueChange = { docName = it; saveState() }, label = { Text("Doctor Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = docQualification, onValueChange = { docQualification = it; saveState() }, label = { Text("Qualification") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = docSpecialty, onValueChange = { docSpecialty = it; saveState() }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = docRegNo, onValueChange = { docRegNo = it; saveState() }, label = { Text("Council Reg. No.") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = clinicName, onValueChange = { clinicName = it; saveState() }, label = { Text("Clinic / Hospital Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = clinicAddress, onValueChange = { clinicAddress = it; saveState() }, label = { Text("Clinic Address") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = clinicPhone, onValueChange = { clinicPhone = it; saveState() }, label = { Text("Clinic Phone") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = clinicTiming, onValueChange = { clinicTiming = it; saveState() }, label = { Text("OPD Timing") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = digitalSignatureText, onValueChange = { digitalSignatureText = it; saveState() }, label = { Text("Digital Signature") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                                OutlinedTextField(value = upiPaymentId, onValueChange = { upiPaymentId = it; saveState() }, label = { Text("UPI ID") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            }
                                         }
                                     }
-                                } else {
-                                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
+                                }
+                            }
+
+                            else -> {
+                                item {
+                                    Text("EMR History, Search & Backup/Restore:", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedTextField(
+                                        value = emrSearch,
+                                        onValueChange = { emrSearch = it },
+                                        label = { Text("Search Patient by Name / Mobile / Diagnosis...") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Button(
+                                        onClick = {
+                                            onExportBackupJson(serializeBackup())
+                                            statusBanner = "Full Backup Exported!"
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Export Full Backup") }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedTextField(
+                                        value = restorePaste,
+                                        onValueChange = { restorePaste = it },
+                                        label = { Text("Paste Backup Code to Restore...") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (restoreFromBackup(restorePaste.trim())) {
+                                                restorePaste = ""
+                                                saveState()
+                                                statusBanner = "Backup Restored Successfully!"
+                                            } else statusBanner = "Invalid backup format."
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                    ) { Text("Restore From Backup") }
+                                    if (statusBanner.isNotEmpty()) {
+                                        Text(statusBanner, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                }
+
+                                val filtered = emrRecords.filter {
+                                    emrSearch.isBlank() ||
+                                        it.patientName.contains(emrSearch, true) ||
+                                        it.mobile.contains(emrSearch, true) ||
+                                        it.diagnosis.contains(emrSearch, true)
+                                }
+                                items(filtered) { rec ->
+                                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                                         Column(modifier = Modifier.padding(12.dp)) {
-                                            Text("App Built-in Letterhead Details:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0D5C46))
-                                            OutlinedTextField(value = docName, onValueChange = { docName = it; saveState() }, label = { Text("Doctor Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = docQualification, onValueChange = { docQualification = it; saveState() }, label = { Text("Qualification") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = docSpecialty, onValueChange = { docSpecialty = it; saveState() }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = docRegNo, onValueChange = { docRegNo = it; saveState() }, label = { Text("Council Reg. No.") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = clinicName, onValueChange = { clinicName = it; saveState() }, label = { Text("Clinic / Hospital Name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = clinicAddress, onValueChange = { clinicAddress = it; saveState() }, label = { Text("Clinic Address") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = clinicPhone, onValueChange = { clinicPhone = it; saveState() }, label = { Text("Clinic Phone") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = clinicTiming, onValueChange = { clinicTiming = it; saveState() }, label = { Text("OPD Timing") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = digitalSignatureText, onValueChange = { digitalSignatureText = it; saveState() }, label = { Text("Digital Signature") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
-                                            OutlinedTextField(value = upiPaymentId, onValueChange = { upiPaymentId = it; saveState() }, label = { Text("UPI ID") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                            Text("${rec.patientName} (${rec.visitLabel}) - Rs. ${rec.fee}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                            Text("BP: ${rec.bp} | Sugar: ${rec.sugar} | Diagnosis: ${rec.diagnosis}", fontSize = 12.sp)
+                                            Text("Rx: ${rec.medicines.joinToString { it.name }}", fontSize = 12.sp)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                                Button(
+                                                    onClick = {
+                                                        patName = rec.patientName
+                                                        patMobile = rec.mobile
+                                                        patAgeSex = rec.ageSex
+                                                        bpVal = rec.bp
+                                                        sugarVal = rec.sugar
+                                                        allergies = rec.allergies
+                                                        specialtyNote = rec.specialtyNote
+                                                        chiefComplaints = rec.chiefComplaints
+                                                        diagnosis = rec.diagnosis
+                                                        advisedTests = rec.advisedTests
+                                                        pathyaDiet = rec.pathyaDiet
+                                                        rxDrugs.clear()
+                                                        rxDrugs.addAll(rec.medicines)
+                                                        docTab = 0
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                                ) { Text("Repeat Rx", fontSize = 11.sp) }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        onShareWhatsAppText(rec.mobile, "Namaste ${rec.patientName}, follow-up reminder from *$clinicName* (${rec.followUpDays}). Ph: $clinicPhone")
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                                ) { Text("Reminder", fontSize = 11.sp) }
+                                            }
                                         }
                                     }
                                 }
@@ -1240,7 +1486,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 Verified • Patient & Lab Hub Ready", fontSize = 12.sp)
+                            Text("Code 976350 Verified • Full Suite Ready", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(12.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
