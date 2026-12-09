@@ -70,7 +70,11 @@ data class ProQueueToken(
     val mobile: String,
     val ageSex: String,
     val visitType: String,
-    val status: String
+    val status: String,
+    val bp: String = "120/80",
+    val sugar: String = "98 mg/dL",
+    val weight: String = "70 kg",
+    val nurseNote: String = ""
 )
 
 data class ProHospitalBed(
@@ -128,7 +132,8 @@ data class ProPatientEmrRecord(
     val pathyaDiet: String,
     val medicines: List<ProMedicineItem>,
     val fee: Int,
-    val followUpDays: String
+    val followUpDays: String,
+    val weight: String = ""
 )
 
 data class ProTreatmentFeeItem(
@@ -569,8 +574,8 @@ fun AyuMitraProApp(
 
     val opdQueue = remember {
         mutableStateListOf(
-            ProQueueToken(1, "Rahul Deshmukh", "9823001100", "32y / M", "New Visit", "In Cabin"),
-            ProQueueToken(2, "Sneha Kulkarni", "9823002200", "28y / F", "Follow-up", "Waiting")
+            ProQueueToken(1, "Rahul Deshmukh", "9823001100", "32y / M", "New Visit", "In Cabin", "120/80", "98 mg/dL", "70 kg", "Nurse checked vitals"),
+            ProQueueToken(2, "Sneha Kulkarni", "9823002200", "28y / F", "Follow-up", "Waiting", "118/76", "94 mg/dL", "58 kg", "Ready for checkup")
         )
     }
 
@@ -702,6 +707,16 @@ fun AyuMitraProApp(
     }
 
     val emrRecords = remember { mutableStateListOf<ProPatientEmrRecord>() }
+    val ownerSavedRecords = remember { mutableStateListOf<ProPatientEmrRecord>() }
+    var activeCheckedPatientName by remember { mutableStateOf("") }
+    var activeCheckedTokenNo by remember { mutableStateOf(0) }
+    var activeCheckedBp by remember { mutableStateOf("120/80") }
+    var activeCheckedSugar by remember { mutableStateOf("98 mg/dL") }
+    var activeCheckedWeight by remember { mutableStateOf("70 kg") }
+    var activeCheckedMobile by remember { mutableStateOf("") }
+    var activeCheckedAgeSex by remember { mutableStateOf("") }
+    var activeCheckedComplaint by remember { mutableStateOf("") }
+    var triggerLoadIntoDoctorRx by remember { mutableStateOf(0) }
 
     fun recordAudit(actor: String, summary: String) {
         auditShiftEntries.add(0, ProAuditShiftEntry("AUD-${auditShiftEntries.size + 1}", actor, summary, "Live"))
@@ -737,7 +752,8 @@ fun AyuMitraProApp(
             autoCloudSync.toString(),
             lastCloudSyncLabel
         ).joinToString("||")
-        val rows = emrRecords.joinToString(";;") { r ->
+        val allSaved = (emrRecords + ownerSavedRecords).distinctBy { it.id }
+        val rows = allSaved.joinToString(";;") { r ->
             val meds = r.medicines.joinToString("~") { m -> "${m.name}^${m.dose}^${m.timing}^${m.duration}^${m.instruction}" }
             listOf(
                 r.id, r.visitLabel, r.patientName, r.mobile, r.ageSex, r.bp, r.sugar,
@@ -794,6 +810,7 @@ fun AyuMitraProApp(
             }
             if (parts.size > 2 && parts[2].isNotBlank()) {
                 emrRecords.clear()
+                ownerSavedRecords.clear()
                 parts[2].split(";;").forEach { row ->
                     val f = row.split("|")
                     if (f.size >= 16) {
@@ -801,14 +818,14 @@ fun AyuMitraProApp(
                             val mp = m.split("^")
                             ProMedicineItem(mp.getOrElse(0) { "" }, mp.getOrElse(1) { "" }, mp.getOrElse(2) { "" }, mp.getOrElse(3) { "" }, mp.getOrElse(4) { "" })
                         }
-                        emrRecords.add(
-                            ProPatientEmrRecord(
-                                id = f[0], visitLabel = f[1], patientName = f[2], mobile = f[3], ageSex = f[4],
-                                bp = f[5], sugar = f[6], allergies = f[7], specialtyNote = f[8],
-                                chiefComplaints = f[9], diagnosis = f[10], advisedTests = f[11], pathyaDiet = f[12],
-                                medicines = meds, fee = f[14].toIntOrNull() ?: 400, followUpDays = f[15]
-                            )
+                        val rec = ProPatientEmrRecord(
+                            id = f[0], visitLabel = f[1], patientName = f[2], mobile = f[3], ageSex = f[4],
+                            bp = f[5], sugar = f[6], allergies = f[7], specialtyNote = f[8],
+                            chiefComplaints = f[9], diagnosis = f[10], advisedTests = f[11], pathyaDiet = f[12],
+                            medicines = meds, fee = f[14].toIntOrNull() ?: 400, followUpDays = f[15]
                         )
+                        emrRecords.add(rec)
+                        ownerSavedRecords.add(rec)
                     }
                 }
             }
@@ -822,7 +839,7 @@ fun AyuMitraProApp(
         val snapshot = serializeBackup()
         onSavePersistentState(snapshot)
         if (autoCloudSync) {
-            lastCloudSyncLabel = "Queued (${emrRecords.size} EMR, ${billingInvoices.size} Bills)"
+            lastCloudSyncLabel = "Live Synced ($cloudOrgId • ${emrRecords.size} Rx)"
         } else {
             pendingSyncQueue.add(snapshot)
             lastCloudSyncLabel = "Pending Offline (${pendingSyncQueue.size})"
@@ -2713,7 +2730,7 @@ fun AyuMitraProApp(
                                 TextButton(onClick = { activePortal = "RECEPTION" }) { Text("<- Desk") }
                             }
                             Text(clinicName, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Doctor: $docName", fontSize = 13.sp, color = Color.DarkGray)
+                            Text("Doctor: $docName • Waiting: ${waitingList.size}", fontSize = 13.sp, color = Color.DarkGray)
                             Spacer(modifier = Modifier.height(14.dp))
                             Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0D5C46)), shape = RoundedCornerShape(16.dp)) {
                                 Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2726,6 +2743,7 @@ fun AyuMitraProApp(
                                     )
                                     if (currentToken != null) {
                                         Text("${currentToken.patientName} (${currentToken.visitType})", color = Color.White, fontSize = 16.sp)
+                                        Text("BP: ${currentToken.bp} | Sugar: ${currentToken.sugar} | Wt: ${currentToken.weight}", color = Color(0xFFE0F2F1), fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -2748,17 +2766,25 @@ fun AyuMitraProApp(
                     var pName by remember { mutableStateOf("") }
                     var pMob by remember { mutableStateOf("") }
                     var pAge by remember { mutableStateOf("") }
+                    var pBp by remember { mutableStateOf("120/80") }
+                    var pSugar by remember { mutableStateOf("98 mg/dL") }
+                    var pWeight by remember { mutableStateOf("70 kg") }
+                    var pNurseNote by remember { mutableStateOf("") }
                     var vType by remember { mutableStateOf("New Visit") }
+                    var deskBanner by remember { mutableStateOf("") }
+
+                    val waitingCount = opdQueue.count { it.status == "Waiting" }
+                    val activeTokenObj = opdQueue.firstOrNull { it.status == "In Cabin" }
 
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("OPD Queue - $clinicName", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                Text("Nurse & OPD Desk", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                                 OutlinedButton(
-                                    onClick = { previousPortal = "RECEPTION"; activePortal = "CLINIC_OPS_SUITE" },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                ) { Text("Shifts/TPA", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                    onClick = { activePortal = "DOCTOR" },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) { Text("Doctor Live (${waitingCount} Wait)", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = { previousPortal = "RECEPTION"; activePortal = "BILLING_ANALYTICS" },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
@@ -2768,13 +2794,45 @@ fun AyuMitraProApp(
                                 }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedTextField(value = pName, onValueChange = { pName = it }, label = { Text("Patient Full Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
+                            ) {
+                                Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Active Now: ${activeTokenObj?.let { "#${it.tokenNo} ${it.patientName}" } ?: "None"}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0D5C46))
+                                        Text("Outside Waiting: $waitingCount patients • Live Sync -> Doctor Display", fontSize = 11.sp)
+                                    }
+                                    Button(
+                                        onClick = { activePortal = "DOCTOR" },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) { Text("Open Doctor", fontSize = 10.sp) }
+                                }
+                            }
+
+                            if (deskBanner.isNotEmpty()) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                                    Text(deskBanner, modifier = Modifier.padding(10.dp), color = Color(0xFF1565C0), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+
+                            OutlinedTextField(value = pName, onValueChange = { pName = it }, label = { Text("Patient Full Name *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(value = pMob, onValueChange = { pMob = it }, label = { Text("Mobile") }, modifier = Modifier.weight(1f), singleLine = true)
+                                OutlinedTextField(value = pMob, onValueChange = { pMob = it }, label = { Text("WhatsApp Mobile") }, modifier = Modifier.weight(1f), singleLine = true)
                                 OutlinedTextField(value = pAge, onValueChange = { pAge = it }, label = { Text("Age/Sex") }, modifier = Modifier.weight(1f), singleLine = true)
                             }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text("Nurse Vitals Entry (Sent Live to Doctor):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 2.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                OutlinedTextField(value = pBp, onValueChange = { pBp = it }, label = { Text("BP") }, modifier = Modifier.weight(1f), singleLine = true)
+                                OutlinedTextField(value = pSugar, onValueChange = { pSugar = it }, label = { Text("Sugar") }, modifier = Modifier.weight(1f), singleLine = true)
+                                OutlinedTextField(value = pWeight, onValueChange = { pWeight = it }, label = { Text("Weight") }, modifier = Modifier.weight(1f), singleLine = true)
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(value = pNurseNote, onValueChange = { pNurseNote = it }, label = { Text("Chief Complaint / Nurse Vitals Note") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(selected = vType == "New Visit", onClick = { vType = "New Visit" }, label = { Text("New Visit") })
@@ -2785,24 +2843,69 @@ fun AyuMitraProApp(
                                 onClick = {
                                     if (pName.isNotBlank()) {
                                         val tNo = opdQueue.size + 1
-                                        opdQueue.add(ProQueueToken(tNo, pName, pMob, pAge, vType, "Waiting"))
-                                        recordAudit("Reception", "Generated Token #$tNo for ${pName.trim()}")
-                                        pName = ""; pMob = ""; pAge = ""
+                                        val cleanName = pName.trim()
+                                        val cleanMob = pMob.trim()
+                                        val cleanAge = pAge.trim().ifBlank { "OPD" }
+                                        val cleanBp = pBp.trim().ifBlank { "120/80" }
+                                        val cleanSugar = pSugar.trim().ifBlank { "98 mg/dL" }
+                                        val cleanWt = pWeight.trim().ifBlank { "70 kg" }
+                                        val cleanNote = pNurseNote.trim()
+                                        opdQueue.add(
+                                            ProQueueToken(
+                                                tokenNo = tNo,
+                                                patientName = cleanName,
+                                                mobile = cleanMob,
+                                                ageSex = cleanAge,
+                                                visitType = vType,
+                                                status = "Waiting",
+                                                bp = cleanBp,
+                                                sugar = cleanSugar,
+                                                weight = cleanWt,
+                                                nurseNote = cleanNote
+                                            )
+                                        )
+                                        recordAudit("Nurse/Reception", "Token #$tNo $cleanName (BP:$cleanBp, Sugar:$cleanSugar, Wt:$cleanWt)")
+                                        saveState()
+                                        deskBanner = "Token #$tNo ($cleanName) pushed live to Doctor display!"
+                                        pName = ""; pMob = ""; pAge = ""; pNurseNote = ""
+                                    } else {
+                                        deskBanner = "Please enter Patient Full Name."
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                            ) { Text("+ Generate Token #${opdQueue.size + 1}") }
-                            Text("Active Queue (${opdQueue.size}):", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            ) { Text("+ Add Token & Push Vitals to Doctor (#${opdQueue.size + 1})") }
+                            Text("Active Queue (${opdQueue.size}) • Waiting: $waitingCount:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                         itemsIndexed(opdQueue) { idx, token ->
-                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (token.status == "In Cabin") Color(0xFFE8F5E9) else Color.White
+                                )
+                            ) {
                                 Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Token #${token.tokenNo} - ${token.patientName} (${token.ageSex})", fontWeight = FontWeight.Bold)
-                                        Text("${token.visitType} | Status: ${token.status}", fontSize = 12.sp)
+                                        Text("Token #${token.tokenNo} - ${token.patientName} (${token.ageSex})", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("BP: ${token.bp} | Sugar: ${token.sugar} | Wt: ${token.weight}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                        if (token.nurseNote.isNotBlank()) Text("Note: ${token.nurseNote}", fontSize = 11.sp)
+                                        Text("${token.visitType} | Status: ${token.status}", fontSize = 11.sp)
                                     }
-                                    OutlinedButton(onClick = { opdQueue[idx] = token.copy(status = "In Cabin") }) {
-                                        Text("Call In", fontSize = 11.sp)
+                                    OutlinedButton(onClick = {
+                                        for (k in opdQueue.indices) {
+                                            if (opdQueue[k].status == "In Cabin") opdQueue[k] = opdQueue[k].copy(status = "Done")
+                                        }
+                                        opdQueue[idx] = token.copy(status = "In Cabin")
+                                        activeCheckedTokenNo = token.tokenNo
+                                        activeCheckedPatientName = token.patientName
+                                        activeCheckedMobile = token.mobile
+                                        activeCheckedAgeSex = token.ageSex
+                                        activeCheckedBp = token.bp
+                                        activeCheckedSugar = token.sugar
+                                        activeCheckedWeight = token.weight
+                                        activeCheckedComplaint = token.nurseNote
+                                        saveState()
+                                    }) {
+                                        Text(if (token.status == "In Cabin") "Active" else "Call In", fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -2817,6 +2920,7 @@ fun AyuMitraProApp(
                     var patAgeSex by remember { mutableStateOf("") }
                     var bpVal by remember { mutableStateOf("120/80") }
                     var sugarVal by remember { mutableStateOf("98 mg/dL") }
+                    var weightVal by remember { mutableStateOf("70 kg") }
                     var allergies by remember { mutableStateOf("None") }
                     var specialtyNote by remember { mutableStateOf("") }
                     var chiefComplaints by remember { mutableStateOf("") }
@@ -2843,6 +2947,27 @@ fun AyuMitraProApp(
                     var emrSearch by remember { mutableStateOf("") }
                     var restorePaste by remember { mutableStateOf("") }
 
+                    LaunchedEffect(triggerLoadIntoDoctorRx) {
+                        if (triggerLoadIntoDoctorRx > 0 && activeCheckedPatientName.isNotBlank()) {
+                            patName = activeCheckedPatientName
+                            patMobile = activeCheckedMobile
+                            patAgeSex = activeCheckedAgeSex
+                            bpVal = activeCheckedBp
+                            sugarVal = activeCheckedSugar
+                            weightVal = activeCheckedWeight
+                            if (activeCheckedComplaint.isNotBlank()) {
+                                chiefComplaints = activeCheckedComplaint
+                            }
+                            docTab = 0
+                            statusBanner = "Loaded Token #$activeCheckedTokenNo ($activeCheckedPatientName) with Nurse Vitals!"
+                        }
+                    }
+
+                    val currentServingToken = opdQueue.firstOrNull { it.status == "In Cabin" }
+                        ?: opdQueue.firstOrNull { it.patientName == activeCheckedPatientName }
+                    val waitingPatients = opdQueue.filter { it.status == "Waiting" }
+                    val outsideWaitingCount = waitingPatients.size
+
                     val consultVal = defaultConsultFee.toIntOrNull() ?: 400
                     val topMm = customTopMarginMm.toIntOrNull() ?: 65
                     val bottomMm = customBottomMarginMm.toIntOrNull() ?: 35
@@ -2858,7 +2983,7 @@ fun AyuMitraProApp(
                         val rxBody = """
                             <div style='background:#F1F8E9;padding:10px;margin:10px 0;border-radius:6px;font-size:13px;'>
                               <b>Patient:</b> ${patName.ifBlank { "Patient" }} (${patAgeSex.ifBlank { "-" }}) | <b>Mobile:</b> $patMobile<br/>
-                              <b>Vitals:</b> BP: $bpVal | Sugar: $sugarVal | <b>Allergy:</b> <span style='color:red;'>$allergies</span><br/>
+                              <b>Vitals:</b> BP: $bpVal | Sugar: $sugarVal | Wt: $weightVal | <b>Allergy:</b> <span style='color:red;'>$allergies</span><br/>
                               ${if (chiefComplaints.isNotBlank()) "<b>C/O:</b> $chiefComplaints<br/>" else ""}
                               ${if (specialtyNote.isNotBlank()) "<b>Specialty Note:</b> $specialtyNote<br/>" else ""}
                               <b>Diagnosis:</b> $diagnosis
@@ -2887,8 +3012,89 @@ fun AyuMitraProApp(
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(docName, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                OutlinedButton(
+                                    onClick = { activePortal = "RECEPTION" },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) { Text("Nurse Desk", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
+
+                            // डॉक्टरांचा Live Queue Display: सध्या कोणता नंबर चालू आहे आणि बाहेर किती रुग्ण आहेत
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D5C46)),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("LIVE DOCTOR DISPLAY", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Surface(color = Color(0xFFFFD54F), shape = RoundedCornerShape(8.dp)) {
+                                            Text(
+                                                "OUTSIDE WAITING: $outsideWaitingCount",
+                                                color = Color(0xFF0D5C46),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        currentServingToken?.let {
+                                            "Now Serving: Token #${it.tokenNo} — ${it.patientName} (${it.ageSex})"
+                                        } ?: "Now Serving: ${activeCheckedPatientName.ifBlank { "No active token — Tap a patient below" }}",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                    val vitalsLine = currentServingToken?.let {
+                                        "BP: ${it.bp} | Sugar: ${it.sugar} | Wt: ${it.weight}"
+                                    } ?: "BP: $activeCheckedBp | Sugar: $activeCheckedSugar | Wt: $activeCheckedWeight"
+                                    Text(vitalsLine, color = Color(0xFFE0F2F1), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+
+                                    if (opdQueue.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text("Tap Patient Name to Load & Start Checkup:", color = Color(0xFFFFD54F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        opdQueue.take(5).forEachIndexed { qIdx, qItem ->
+                                            Surface(
+                                                onClick = {
+                                                    for (k in opdQueue.indices) {
+                                                        if (opdQueue[k].status == "In Cabin") opdQueue[k] = opdQueue[k].copy(status = "Done")
+                                                    }
+                                                    opdQueue[qIdx] = qItem.copy(status = "In Cabin")
+                                                    activeCheckedTokenNo = qItem.tokenNo
+                                                    activeCheckedPatientName = qItem.patientName
+                                                    activeCheckedMobile = qItem.mobile
+                                                    activeCheckedAgeSex = qItem.ageSex
+                                                    activeCheckedBp = qItem.bp
+                                                    activeCheckedSugar = qItem.sugar
+                                                    activeCheckedWeight = qItem.weight
+                                                    activeCheckedComplaint = qItem.nurseNote
+                                                    triggerLoadIntoDoctorRx++
+                                                    saveState()
+                                                },
+                                                color = if (qItem.status == "In Cabin") Color(0xFF1B7A5E) else Color(0xFF144D3B),
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text("#${qItem.tokenNo} ${qItem.patientName} [${qItem.status}]", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                        Text("BP:${qItem.bp} | Sug:${qItem.sugar} | Wt:${qItem.weight}", color = Color(0xFFE0F2F1), fontSize = 10.sp)
+                                                    }
+                                                    Text("Checkup ->", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             Text(
                                 when (letterheadMode) {
                                     "GALLERY_IMAGE" -> "Mode: Gallery Letterhead (${galleryLetterheadLabel.ifBlank { "Image Ready" }}) • Fee: ₹$consultVal"
@@ -2987,7 +3193,7 @@ fun AyuMitraProApp(
                                             Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
                                                 Column(modifier = Modifier.padding(8.dp)) {
                                                     Text("Patient: ${patName.ifBlank { "____________" }} | Age/Sex: ${patAgeSex.ifBlank { "-" }}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                    Text("BP: $bpVal | Sugar: $sugarVal | Allergy: $allergies", fontSize = 11.sp)
+                                                    Text("BP: $bpVal | Sugar: $sugarVal | Wt: $weightVal | Allergy: $allergies", fontSize = 11.sp)
                                                     if (chiefComplaints.isNotBlank()) Text("C/O: $chiefComplaints", fontSize = 11.sp)
                                                     if (specialtyNote.isNotBlank()) Text("Specialty Note: $specialtyNote", fontSize = 11.sp, color = Color(0xFF1565C0))
                                                     if (diagnosis.isNotBlank()) Text("Diagnosis: $diagnosis", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D5C46))
@@ -3111,9 +3317,10 @@ fun AyuMitraProApp(
                                         OutlinedTextField(value = patAgeSex, onValueChange = { patAgeSex = it }, label = { Text("Age / Sex") }, modifier = Modifier.weight(1f), singleLine = true)
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         OutlinedTextField(value = bpVal, onValueChange = { bpVal = it }, label = { Text("BP") }, modifier = Modifier.weight(1f), singleLine = true)
                                         OutlinedTextField(value = sugarVal, onValueChange = { sugarVal = it }, label = { Text("Sugar") }, modifier = Modifier.weight(1f), singleLine = true)
+                                        OutlinedTextField(value = weightVal, onValueChange = { weightVal = it }, label = { Text("Weight") }, modifier = Modifier.weight(1f), singleLine = true)
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = chiefComplaints, onValueChange = { chiefComplaints = it }, label = { Text("Chief Complaints (Fever, Acidity, Sugar, BP, Joint Pain...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -3176,11 +3383,13 @@ fun AyuMitraProApp(
                                         Button(
                                             onClick = {
                                                 if (patName.isNotBlank()) {
+                                                    val cleanPat = patName.trim()
+                                                    val cleanMob = patMobile.trim()
                                                     val newRec = ProPatientEmrRecord(
-                                                        id = "EMR-${emrRecords.size + 101}",
+                                                        id = "EMR-${emrRecords.size + ownerSavedRecords.size + 101}",
                                                         visitLabel = "Visit #${emrRecords.size + 1}",
-                                                        patientName = patName.trim(),
-                                                        mobile = patMobile.trim(),
+                                                        patientName = cleanPat,
+                                                        mobile = cleanMob,
                                                         ageSex = patAgeSex.trim(),
                                                         bp = bpVal.trim(),
                                                         sugar = sugarVal.trim(),
@@ -3192,15 +3401,20 @@ fun AyuMitraProApp(
                                                         pathyaDiet = pathyaDiet.trim(),
                                                         medicines = rxDrugs.toList(),
                                                         fee = consultVal,
-                                                        followUpDays = followUpDays.trim()
+                                                        followUpDays = followUpDays.trim(),
+                                                        weight = weightVal.trim()
                                                     )
+                                                    // १. डॉक्टरांकडे EMR मध्ये सेव्ह
                                                     emrRecords.add(0, newRec)
+                                                    // २. Owner कडे रेकॉर्डमध्ये सेव्ह
+                                                    ownerSavedRecords.add(0, newRec)
+                                                    // ३. बिल तयार
                                                     billingInvoices.add(
                                                         0,
                                                         ProBillingInvoice(
                                                             invoiceNo = "INV-${billingInvoices.size + 1001}",
-                                                            patientName = patName.trim(),
-                                                            mobile = patMobile.trim(),
+                                                            patientName = cleanPat,
+                                                            mobile = cleanMob,
                                                             category = "OPD Consult",
                                                             amount = consultVal,
                                                             discount = 0,
@@ -3209,15 +3423,26 @@ fun AyuMitraProApp(
                                                             isPaid = true
                                                         )
                                                     )
-                                                    recordAudit(docName, "Saved Rx & Bill for ${patName.trim()}")
+                                                    // ४. रांगेतील सध्याचा रुग्ण पूर्ण झाल्याचे नोंदवा
+                                                    val qIdx = opdQueue.indexOfFirst {
+                                                        it.status == "In Cabin" || it.patientName.equals(cleanPat, true)
+                                                    }
+                                                    if (qIdx >= 0) {
+                                                        opdQueue[qIdx] = opdQueue[qIdx].copy(status = "Done")
+                                                    }
+                                                    recordAudit(docName, "Saved Rx (Doctor+Owner) & Sent WA for $cleanPat")
+                                                    // ५. क्लाउड/पर्सिस्टंट स्टोअरमध्ये सेव्ह
                                                     saveState()
-                                                    val waMsg = "*$docName ($clinicName)*\nPatient: $patName\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nFee: Rs. $consultVal"
-                                                    onShareWhatsAppText(patMobile, waMsg)
-                                                    statusBanner = "EMR & Bill Saved + Shared on WhatsApp!"
+                                                    // ६. प्रिंट/PDF साठी पाठवा
+                                                    onPrintLetterheadHtml(buildHtmlForSelectedLetterhead())
+                                                    // ७. WhatsApp वर पाठवा
+                                                    val waMsg = "*$docName ($clinicName)*\nPatient: $cleanPat\nBP: $bpVal | Sugar: $sugarVal | Wt: $weightVal\nDiagnosis: $diagnosis\nRx: ${rxDrugs.joinToString { "${it.name} (${it.dose} ${it.timing})" }}\nDiet: $pathyaDiet\nFee: Rs. $consultVal"
+                                                    onShareWhatsAppText(cleanMob, waMsg)
+                                                    statusBanner = "Saved to Doctor & Owner + Print & WhatsApp sent!"
                                                 } else statusBanner = "Enter Patient Name first."
                                             },
                                             modifier = Modifier.weight(1f).height(48.dp)
-                                        ) { Text("Save & WhatsApp", fontSize = 12.sp) }
+                                        ) { Text("Save, Print & WA", fontSize = 11.sp) }
                                         OutlinedButton(
                                             onClick = { onPrintLetterheadHtml(buildHtmlForSelectedLetterhead()) },
                                             modifier = Modifier.weight(1f).height(48.dp)
@@ -3439,7 +3664,7 @@ fun AyuMitraProApp(
                                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Text("${rec.patientName} (${rec.visitLabel}) - Rs. ${rec.fee}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                            Text("BP: ${rec.bp} | Sugar: ${rec.sugar} | Diagnosis: ${rec.diagnosis}", fontSize = 12.sp)
+                                            Text("BP: ${rec.bp} | Sugar: ${rec.sugar} | Wt: ${rec.weight.ifBlank { "-" }} | Diagnosis: ${rec.diagnosis}", fontSize = 12.sp)
                                             Text("Rx: ${rec.medicines.joinToString { it.name }}", fontSize = 12.sp)
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                                                 Button(
@@ -3449,6 +3674,7 @@ fun AyuMitraProApp(
                                                         patAgeSex = rec.ageSex
                                                         bpVal = rec.bp
                                                         sugarVal = rec.sugar
+                                                        weightVal = rec.weight.ifBlank { "70 kg" }
                                                         allergies = rec.allergies
                                                         specialtyNote = rec.specialtyNote
                                                         chiefComplaints = rec.chiefComplaints
@@ -3525,7 +3751,7 @@ fun AyuMitraProApp(
                         item {
                             LangBar(lang = lang, onSelect = { lang = it; saveState() })
                             Text("Owner Master Control", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text("Code 976350 • Add Yoga Classes, Products, Doctors & Fees", fontSize = 12.sp)
+                            Text("Code 976350 • Saved Rx (${ownerSavedRecords.size}), Yoga, Products & Doctors", fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Card(modifier = Modifier.fillMaxWidth()) {
@@ -3537,10 +3763,11 @@ fun AyuMitraProApp(
 
                             Spacer(modifier = Modifier.height(8.dp))
                             ScrollableTabRow(selectedTabIndex = ownerTab, edgePadding = 0.dp) {
-                                Tab(selected = ownerTab == 0, onClick = { ownerTab = 0; ownerMsg = "" }, text = { Text("Add Yoga (${yogaClassesList.size})", fontSize = 11.sp) })
-                                Tab(selected = ownerTab == 1, onClick = { ownerTab = 1; ownerMsg = "" }, text = { Text("Add Product (${ayuStoreProducts.size})", fontSize = 11.sp) })
-                                Tab(selected = ownerTab == 2, onClick = { ownerTab = 2; ownerMsg = "" }, text = { Text("Doctors & Fees (${doctorDirectory.size})", fontSize = 11.sp) })
-                                Tab(selected = ownerTab == 3, onClick = { ownerTab = 3; ownerMsg = "" }, text = { Text("All Portals", fontSize = 11.sp) })
+                                Tab(selected = ownerTab == 0, onClick = { ownerTab = 0; ownerMsg = "" }, text = { Text("Saved Rx (${ownerSavedRecords.size})", fontSize = 11.sp) })
+                                Tab(selected = ownerTab == 1, onClick = { ownerTab = 1; ownerMsg = "" }, text = { Text("Add Yoga (${yogaClassesList.size})", fontSize = 11.sp) })
+                                Tab(selected = ownerTab == 2, onClick = { ownerTab = 2; ownerMsg = "" }, text = { Text("Add Product (${ayuStoreProducts.size})", fontSize = 11.sp) })
+                                Tab(selected = ownerTab == 3, onClick = { ownerTab = 3; ownerMsg = "" }, text = { Text("Doctors & Fees (${doctorDirectory.size})", fontSize = 11.sp) })
+                                Tab(selected = ownerTab == 4, onClick = { ownerTab = 4; ownerMsg = "" }, text = { Text("All Portals", fontSize = 11.sp) })
                             }
                             Spacer(modifier = Modifier.height(8.dp))
 
@@ -3553,6 +3780,27 @@ fun AyuMitraProApp(
 
                         when (ownerTab) {
                             0 -> {
+                                if (ownerSavedRecords.isEmpty()) {
+                                    item {
+                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                            Text("डॉक्टरने Rx सेव्ह केल्यावर त्याची प्रत इथे Owner कडे सेव्ह दिसेल.", modifier = Modifier.padding(12.dp), fontSize = 12.sp)
+                                        }
+                                    }
+                                } else {
+                                    items(ownerSavedRecords) { rec ->
+                                        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Text("${rec.patientName} (${rec.visitLabel}) • ₹${rec.fee}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                                Text("BP: ${rec.bp} | Sugar: ${rec.sugar} | Wt: ${rec.weight.ifBlank { "-" }}", fontSize = 11.sp)
+                                                Text("Diagnosis: ${rec.diagnosis}", fontSize = 12.sp)
+                                                Text("Rx: ${rec.medicines.joinToString { "${it.name} (${it.timing})" }}", fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            1 -> {
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(12.dp)) {
@@ -3612,7 +3860,7 @@ fun AyuMitraProApp(
                                 }
                             }
 
-                            1 -> {
+                            2 -> {
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(12.dp)) {
@@ -3655,7 +3903,7 @@ fun AyuMitraProApp(
                                 }
                             }
 
-                            2 -> {
+                            3 -> {
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(12.dp)) {
@@ -3934,3 +4182,4 @@ private fun LangBar(lang: String, onSelect: (String) -> Unit) {
         }
     }
 }
+
