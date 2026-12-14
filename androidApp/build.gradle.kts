@@ -1,8 +1,5 @@
 plugins {
-    id("com.android.application")
-    kotlin("android")
-    id("org.jetbrains.compose")
-    id("org.jetbrains.kotlin.plugin.compose")
+id("com.google.gms.google-services")
 }
 
 android {
@@ -50,6 +47,7 @@ android {
 }
 
 dependencies {
-    implementation(project(":shared"))
-    implementation("androidx.activity:activity-compose:1.9.2")
+implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+implementation("com.google.firebase:firebase-auth")
+implementation("com.google.firebase:firebase-firestore")
 }
