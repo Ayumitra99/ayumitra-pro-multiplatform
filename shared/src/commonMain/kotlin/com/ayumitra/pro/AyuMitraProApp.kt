@@ -92,12 +92,6 @@ data class ProPharmacyStock(
     val mrp: Int
 )
 
-data class ProLabTestPrice(
-    val testName: String,
-    val price: Int,
-    val reportTime: String
-)
-
 data class ProPatientEmrRecord(
     val id: String,
     val visitLabel: String,
@@ -808,8 +802,8 @@ fun AyuMitraProApp(
                             Spacer(modifier = Modifier.height(10.dp))
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp)) {
-                                    Text("Cloud Endpoint Configuration:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
-                                    OutlinedTextField(value = cloudEndpointUrl, onValueChange = { cloudEndpointUrl = it }, label = { Text("Cloud / API Endpoint URL") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                                    Text("Firebase / Cloud Endpoint Configuration:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                                    OutlinedTextField(value = cloudEndpointUrl, onValueChange = { cloudEndpointUrl = it }, label = { Text("Firebase / API Endpoint URL") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
                                     OutlinedTextField(value = cloudOrgId, onValueChange = { cloudOrgId = it }, label = { Text("Clinic / Hospital Org ID") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                                         Button(
@@ -1386,9 +1380,6 @@ fun AyuMitraProApp(
                     var medTiming by remember { mutableStateOf("1-0-1") }
                     var medDays by remember { mutableStateOf("5 Days") }
                     var medNote by remember { mutableStateOf("After Food") }
-                    var newTrName by remember { mutableStateOf("") }
-                    var newTrFee by remember { mutableStateOf("") }
-                    var newTrDur by remember { mutableStateOf("30 mins") }
                     var statusBanner by remember { mutableStateOf("") }
                     var emrSearch by remember { mutableStateOf("") }
                     var restorePaste by remember { mutableStateOf("") }
@@ -1466,7 +1457,6 @@ fun AyuMitraProApp(
                                 TextButton(onClick = { activePortal = if (isOwnerMode) "OWNER" else "LOGIN" }) { Text("<- Exit") }
                             }
 
-                            // Total / Done / Waiting काउंट्स आणि रुग्ण क्लिक करून Rx मध्ये लोड करणे
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0D5C46)),
