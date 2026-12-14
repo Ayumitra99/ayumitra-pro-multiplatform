@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "204903420581",
+    "project_id": "ayumitra-pro",
+    "storage_bucket": "ayumitra-pro.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:204903420581:android:94d29ecd30b9ecd660f34c",
+        "android_client_info": {
+          "package_name": "AyuMitra.Pro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCI81wBjRN7XTZwChEt5Cp8SZg7r8x0XEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
