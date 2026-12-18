@@ -75,7 +75,8 @@ class MainActivity : ComponentActivity() {
                     onExportBackupJson = { backupPayload ->
                         shareBackupText(backupPayload)
                     },
-                    onPullFromCloud = { endpointUrl, orgId, onResult ->
+                    onPullFromCloud = { endpointUrl: String, orgId: String, onResult: (String?) -> Unit ->
+                        
                         pullFromCloudServer(endpointUrl, orgId) { pulledPayload ->
                             if (!pulledPayload.isNullOrBlank()) {
                                 try {
