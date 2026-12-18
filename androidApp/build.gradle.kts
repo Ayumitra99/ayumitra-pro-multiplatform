@@ -1,7 +1,8 @@
 plugins {
-    id("com.google.gms.google-services") version "4.4.2" apply false
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
-
 
 android {
     namespace = "com.ayumitra.pro.android"
@@ -18,16 +19,15 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("ayumitra-release.jks")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "AyuMitra@2026"
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
             keyAlias = "ayumitra"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: "AyuMitra@2026"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: ""
         }
     }
 
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
-            // Anti-Hack Code Obfuscation & App Size Shrinker
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -48,7 +48,7 @@ android {
 }
 
 dependencies {
-    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation(platform("com.google.firebase:firebase-bom:34.6.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
 }
