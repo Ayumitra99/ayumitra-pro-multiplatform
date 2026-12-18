@@ -12,7 +12,12 @@
           "package_name": "AyuMitra.Pro"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "204903420581-02k22ba2h9iv40t6psatq5jm0b8shoa1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCI81wBjRN7XTZwChEt5Cp8SZg7r8x0XEE"
@@ -20,7 +25,41 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "204903420581-02k22ba2h9iv40t6psatq5jm0b8shoa1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:204903420581:android:7d2c8cefc1c9255760f34c",
+        "android_client_info": {
+          "package_name": "Com.ayumitra.pro.android"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "204903420581-02k22ba2h9iv40t6psatq5jm0b8shoa1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCI81wBjRN7XTZwChEt5Cp8SZg7r8x0XEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "204903420581-02k22ba2h9iv40t6psatq5jm0b8shoa1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
